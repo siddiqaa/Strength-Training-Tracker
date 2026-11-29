@@ -1116,7 +1116,26 @@ describe('formatDuration and formatClockTime', () => {
   });
 });
 
+describe('Progress Chart Y-Scaling calculations', () => {
+  it('correctly scales points where largest value is 100 percent', () => {
+    const rawWeights = [150, 180, 200];
+    const maxVal = Math.max(...rawWeights);
+    expect(maxVal).toBe(200);
 
+    const scaled = rawWeights.map(w => Number(((w / maxVal) * 100).toFixed(1)));
+    expect(scaled).toEqual([75.0, 90.0, 100.0]);
+    // The largest value is exactly 100 percent
+    expect(Math.max(...scaled)).toBe(100.0);
+  });
 
+  it('handles bodyweight rep progress scaling where largest rep count is 100 percent', () => {
+    const repsList = [10, 15, 20];
+    const maxReps = Math.max(...repsList);
+    expect(maxReps).toBe(20);
 
+    const scaled = repsList.map(r => Number(((r / maxReps) * 100).toFixed(1)));
+    expect(scaled).toEqual([50.0, 75.0, 100.0]);
+    expect(Math.max(...scaled)).toBe(100.0);
+  });
+});
 

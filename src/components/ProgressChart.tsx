@@ -2,90 +2,11 @@ import React, { useState, useMemo } from 'react';
 import { Workout } from '../types';
 import { getOrderedExerciseNames, isGoalAchieved, isBWTarget, getWorkoutTotalReps, getWorkoutPlotValue, filterLast60DaysWorkouts } from '../lib/workoutUtils';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
-import { TrendingUp, Maximize2, Minimize2, ChevronDown, ChevronUp, Archive } from 'lucide-react';
+import { TrendingUp, Maximize2, Minimize2, ChevronDown, ChevronUp } from 'lucide-react';
+import { CustomProgressTooltip } from './progressChart/ProgressTooltip';
+import { useProgressScaleMode, YScaleMode } from './progressChart/useProgressScaleMode';
 
-const CustomProgressTooltip = ({ active, payload, label, hoveredIntensity, mouseYRatio }: any) => {
-  if (!active || !payload || !payload.length) return null;
-
-  const validItems = payload.filter((item: any) => item.value !== undefined && item.value !== null);
-  if (validItems.length === 0) return null;
-
-  let selectedItem = null;
-
-  if (hoveredIntensity) {
-    selectedItem = validItems.find((item: any) => (item.name || item.dataKey) === hoveredIntensity);
-  }
-
-  if (!selectedItem) {
-    if (validItems.length === 1) {
-      selectedItem = validItems[0];
-    } else {
-      const weights = validItems.map((item: any) => Number(item.value)).filter((v: number) => !isNaN(v));
-      const minW = Math.min(...weights);
-      const maxW = Math.max(...weights);
-
-      let closestItem = validItems[0];
-      let minDiff = Infinity;
-
-      validItems.forEach((item: any) => {
-        const val = Number(item.value);
-        if (!isNaN(val)) {
-          const itemRatio = minW === maxW ? 0.5 : (val - minW) / (maxW - minW);
-          const diff = Math.abs(itemRatio - (mouseYRatio ?? 0.5));
-          if (diff < minDiff) {
-            minDiff = diff;
-            closestItem = item;
-          }
-        }
-      });
-
-      selectedItem = closestItem;
-    }
-  }
-
-  const intensity = selectedItem.name || selectedItem.dataKey;
-  const weight = selectedItem.value;
-  const rpe = selectedItem.payload?.[`${intensity}_rpe`];
-  const ga = selectedItem.payload?.[`${intensity}_ga`];
-  const isBW = selectedItem.payload?.[`${intensity}_isBW`];
-  const reps = selectedItem.payload?.[`${intensity}_reps`];
-  const sets = selectedItem.payload?.[`${intensity}_sets`];
-
-  let weightColorClass = 'text-orange-400';
-  if (rpe === 'E') weightColorClass = 'text-green-500';
-  else if (rpe === 'M') weightColorClass = 'text-yellow-500';
-  else if (rpe === 'H') weightColorClass = 'text-red-500';
-
-  return (
-    <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 shadow-xl z-[1000] flex flex-col gap-0.5 min-w-[120px]">
-      <div className="flex items-center justify-between gap-2">
-        <div className="text-xs font-bold text-white tracking-tight">{label} • {intensity}</div>
-        {ga && (
-          <span className="text-[8px] font-black bg-emerald-500/20 text-emerald-500 px-1 rounded uppercase tracking-tighter">GA</span>
-        )}
-      </div>
-      {isBW ? (
-        <div className={`text-xs font-mono font-bold ${weightColorClass}`}>
-          {weight} <span className="text-zinc-500 font-normal text-[10px]">reps (BW)</span>
-        </div>
-      ) : (
-        <div className={`text-xs font-mono font-bold ${weightColorClass}`}>{weight} lbs</div>
-      )}
-      {reps !== undefined && reps !== null && (
-        <div className="text-xs font-mono text-zinc-400">
-          {sets && sets !== String(reps) ? (
-            <>
-              <span className="text-zinc-300 font-semibold">{sets}</span>{' '}
-              <span className="text-zinc-500 text-[10px]">({reps} reps)</span>
-            </>
-          ) : (
-            <span className="text-zinc-300 font-semibold">{reps} reps</span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
+export { useProgressScaleMode, type YScaleMode };
 
 const SingleExerciseChartComponent: React.FC<{
   exerciseName: string;
@@ -108,6 +29,7 @@ const SingleExerciseChartComponent: React.FC<{
   const isExpanded = controlledExpanded !== undefined ? controlledExpanded : internalExpanded;
   const onToggleExpand = controlledToggleExpand || (() => setInternalExpanded(prev => !prev));
 
+  const [yScaleMode, setYScaleMode] = useProgressScaleMode();
   const [hoveredIntensity, setHoveredIntensity] = useState<string | null>(null);
   const [mouseYRatio, setMouseYRatio] = useState<number>(0.5);
 
@@ -116,7 +38,7 @@ const SingleExerciseChartComponent: React.FC<{
       workouts.some(w => w.exerciseName === exerciseName && w.isBW);
   }, [exerciseName, userPlan, workouts]);
 
-  const chartData = useMemo(() => {
+  const rawChartData = useMemo(() => {
     const dataByDate = new Map<string, any>();
     const recentWorkouts = filterLast60DaysWorkouts(workouts);
     
@@ -158,6 +80,7 @@ const SingleExerciseChartComponent: React.FC<{
 
       const entry = dataByDate.get(dateStr);
       entry[w.intensity] = plotVal;
+      entry[`${w.intensity}_raw`] = plotVal;
       entry[`${w.intensity}_rpe`] = w.rpe;
       entry[`${w.intensity}_ga`] = w.goalAchieved ?? isGoalAchieved(w, userPlan);
       entry[`${w.intensity}_isBW`] = isBw;
@@ -167,6 +90,43 @@ const SingleExerciseChartComponent: React.FC<{
 
     return Array.from(dataByDate.values()).sort((a, b) => a.timestamp - b.timestamp);
   }, [workouts, exerciseName, userPlan]);
+
+  // Determine the largest value in this exercise's history across all intensities
+  const maxPlotValue = useMemo(() => {
+    let max = 0;
+    rawChartData.forEach(d => {
+      (['Heavy', 'Light', 'Medium'] as const).forEach(int => {
+        const val = Number(d[int]);
+        if (!isNaN(val) && val > max) {
+          max = val;
+        }
+      });
+    });
+    return max;
+  }, [rawChartData]);
+
+  // If in percent scaling mode, normalize points so largest value is 100% and rest are % of 100
+  const chartData = useMemo(() => {
+    if (yScaleMode !== 'percent' || maxPlotValue <= 0) {
+      return rawChartData;
+    }
+
+    return rawChartData.map(d => {
+      const scaledEntry: any = { ...d };
+      (['Heavy', 'Light', 'Medium'] as const).forEach(int => {
+        if (d[int] !== undefined && d[int] !== null) {
+          const rawVal = Number(d[int]);
+          if (!isNaN(rawVal)) {
+            const pct = Number(((rawVal / maxPlotValue) * 100).toFixed(1));
+            scaledEntry[int] = pct;
+            scaledEntry[`${int}_pct`] = pct;
+            scaledEntry[`${int}_raw`] = rawVal;
+          }
+        }
+      });
+      return scaledEntry;
+    });
+  }, [rawChartData, yScaleMode, maxPlotValue]);
 
   const availableIntensities = useMemo(() => {
     const intensities = new Set<string>();
@@ -179,13 +139,12 @@ const SingleExerciseChartComponent: React.FC<{
   }, [chartData]);
 
   const CustomDot = (props: any) => {
-    const { cx, cy, payload, dataKey, stroke, value } = props;
+    const { cx, cy, payload, dataKey, value } = props;
     if (value === undefined || value === null) return null;
 
     const rpe = payload[`${dataKey}_rpe`];
     const ga = payload[`${dataKey}_ga`];
     
-    let fill = '#18181b';
     const rpeColors = {
       E: '#22c55e',
       M: '#eab308',
@@ -193,12 +152,7 @@ const SingleExerciseChartComponent: React.FC<{
     };
     
     const rpeColor = rpeColors[rpe as keyof typeof rpeColors] || '#f97316';
-    
-    if (ga) {
-      fill = rpeColor;
-    } else {
-      fill = '#18181b'; // Empty look
-    }
+    const fill = ga ? rpeColor : '#18181b';
 
     return (
       <circle 
@@ -220,6 +174,19 @@ const SingleExerciseChartComponent: React.FC<{
     ? (isExpanded ? 'h-[320px]' : 'h-[200px]')
     : (isExpanded ? 'h-[360px]' : 'h-[260px]');
 
+  const yDomain = useMemo(() => {
+    if (yScaleMode === 'percent') {
+      return [
+        (dataMin: number) => {
+          if (!isFinite(dataMin) || dataMin >= 100) return 0;
+          return Math.max(0, Math.floor((dataMin - 5) / 10) * 10);
+        },
+        100
+      ];
+    }
+    return ['auto', 'auto'];
+  }, [yScaleMode]);
+
   return (
     <div className={`transition-all duration-300 ${
       embedded 
@@ -230,7 +197,7 @@ const SingleExerciseChartComponent: React.FC<{
             isExpanded ? 'lg:col-span-2 border-orange-500/40 ring-1 ring-orange-500/20' : 'lg:col-span-1'
           }`
     }`}>
-      <div className="flex items-center justify-between mb-3 gap-2">
+      <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
         <div className="flex items-center gap-2">
           {embedded ? (
             <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-300 tracking-tight">
@@ -255,25 +222,55 @@ const SingleExerciseChartComponent: React.FC<{
           )}
         </div>
 
-        <button
-          onClick={onToggleExpand}
-          className={`p-1.5 text-zinc-400 hover:text-white bg-zinc-900/80 hover:bg-zinc-800 border border-zinc-800 rounded-lg transition-colors flex items-center gap-1.5 text-xs font-mono font-medium ${
-            embedded ? '' : 'hidden lg:flex'
-          }`}
-          title={isExpanded ? (embedded ? "Collapse chart height" : "Collapse to grid") : (embedded ? "Expand chart height" : "Expand to full width")}
-        >
-          {isExpanded ? (
-            <>
-              <Minimize2 className="w-3.5 h-3.5 text-orange-400" />
-              <span>{embedded ? 'Collapse' : 'Collapse'}</span>
-            </>
-          ) : (
-            <>
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span>{embedded ? 'Expand' : 'Full Width'}</span>
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          {/* Alternate Y Scaling Option: Absolute (Lbs/Reps) vs % of 100 */}
+          <div className="flex items-center bg-zinc-900 border border-zinc-800 rounded-lg p-0.5 text-[10px] font-mono select-none">
+            <button
+              type="button"
+              onClick={() => setYScaleMode('absolute')}
+              className={`px-2 py-0.5 rounded transition-all ${
+                yScaleMode === 'absolute'
+                  ? 'bg-zinc-800 text-white font-bold shadow-sm'
+                  : 'text-zinc-500 hover:text-zinc-300'
+              }`}
+              title={`Scale Y-axis with absolute values (${isExerciseBW ? 'reps' : 'lbs'})`}
+            >
+              lb
+            </button>
+            <button
+              type="button"
+              onClick={() => setYScaleMode('percent')}
+              className={`px-2 py-0.5 rounded transition-all flex items-center justify-center ${
+                yScaleMode === 'percent'
+                  ? 'bg-orange-500/20 text-orange-400 border border-orange-500/40 font-bold shadow-sm'
+                  : 'text-zinc-500 hover:text-zinc-300'
+              }`}
+              title="Scale Y-axis where largest value is 100% and rest of points are % of 100"
+            >
+              %
+            </button>
+          </div>
+
+          <button
+            onClick={onToggleExpand}
+            className={`p-1.5 text-zinc-400 hover:text-white bg-zinc-900/80 hover:bg-zinc-800 border border-zinc-800 rounded-lg transition-colors flex items-center gap-1.5 text-xs font-mono font-medium ${
+              embedded ? '' : 'hidden lg:flex'
+            }`}
+            title={isExpanded ? (embedded ? "Collapse chart height" : "Collapse to grid") : (embedded ? "Expand chart height" : "Expand to full width")}
+          >
+            {isExpanded ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5 text-orange-400" />
+                <span>Collapse</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>{embedded ? 'Expand' : 'Full Width'}</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       <div 
@@ -309,10 +306,17 @@ const SingleExerciseChartComponent: React.FC<{
                 tickMargin={8} 
                 axisLine={false} 
                 tickLine={false} 
-                domain={['auto', 'auto']}
+                domain={yDomain}
+                tickFormatter={yScaleMode === 'percent' ? (val: number) => `${Math.round(val)}%` : undefined}
               />
               <Tooltip 
-                content={<CustomProgressTooltip hoveredIntensity={hoveredIntensity} mouseYRatio={mouseYRatio} />}
+                content={
+                  <CustomProgressTooltip 
+                    hoveredIntensity={hoveredIntensity} 
+                    mouseYRatio={mouseYRatio} 
+                    yScaleMode={yScaleMode}
+                  />
+                }
                 shared={false}
                 wrapperStyle={{ zIndex: 1000 }}
               />
@@ -391,6 +395,7 @@ export const SingleExerciseChart = React.memo(SingleExerciseChartComponent);
 export function ProgressChart({ workouts, userPlan }: { workouts: Workout[], userPlan?: any }) {
   const [expandedExercise, setExpandedExercise] = useState<string | null>(null);
   const [showInactive, setShowInactive] = useState<boolean>(true);
+  const [globalScaleMode, setGlobalScaleMode] = useProgressScaleMode();
 
   const { activeExercises, inactiveExercises } = useMemo(() => {
     const activePlanSet = new Set<string>();
@@ -417,7 +422,6 @@ export function ProgressChart({ workouts, userPlan }: { workouts: Workout[], use
       }
     }
 
-    // Historical exercises logged in workouts
     const historyExercises = workouts.map(w => w.exerciseName);
     const uniqueHistory = Array.from(new Set(historyExercises));
 
@@ -461,6 +465,33 @@ export function ProgressChart({ workouts, userPlan }: { workouts: Workout[], use
           <TrendingUp className="w-5 h-5 text-orange-500" />
           PROGRESSION TRACKER
         </h2>
+
+        {/* Global scale mode switcher for progression tracker */}
+        <div className="flex items-center gap-2 bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs font-mono">
+          <span className="text-zinc-500 px-2 text-[11px] uppercase tracking-wider">Y-Scale:</span>
+          <button
+            type="button"
+            onClick={() => setGlobalScaleMode('absolute')}
+            className={`px-3 py-1.5 rounded-lg transition-colors font-bold ${
+              globalScaleMode === 'absolute'
+                ? 'bg-zinc-800 text-white shadow'
+                : 'text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            lb
+          </button>
+          <button
+            type="button"
+            onClick={() => setGlobalScaleMode('percent')}
+            className={`px-3 py-1.5 rounded-lg transition-colors flex items-center justify-center font-bold ${
+              globalScaleMode === 'percent'
+                ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30 shadow'
+                : 'text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            %
+          </button>
+        </div>
       </div>
 
       {activeExercises.length === 0 && inactiveExercises.length === 0 ? (
@@ -547,4 +578,3 @@ export function ProgressChart({ workouts, userPlan }: { workouts: Workout[], use
     </div>
   );
 }
-
