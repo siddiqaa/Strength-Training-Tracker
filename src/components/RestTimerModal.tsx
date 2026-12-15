@@ -170,8 +170,6 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const progressPercent = Math.max(0, Math.min(100, (timeLeft / (restSeconds || 1)) * 100));
-
   const handleAdjustTime = (delta: number) => {
     const newTime = Math.max(0, timeLeft + delta);
     const nextEnd = Date.now() + newTime * 1000;
@@ -443,16 +441,6 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
               </div>
             </form>
           )}
-
-          {/* Sleek linear progress indicator */}
-          <div className="w-full bg-slate-900/90 h-1.5 rounded-full overflow-hidden shadow-inner">
-            <div
-              className={`h-full transition-all duration-300 ease-linear ${
-                hasFinished ? 'bg-green-500 shadow-green-500/50' : 'bg-orange-500 shadow-orange-500/50'
-              }`}
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
         </div>
 
         {/* Single-Row Timer Controls + Dismiss */}
