@@ -258,23 +258,23 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
     <div
       className="fixed inset-0 pointer-events-none z-[9999] flex items-end justify-center p-3 sm:pb-5 animate-in fade-in duration-150"
     >
-      <div className="pointer-events-auto bg-slate-800/95 backdrop-blur-md border border-orange-500/40 ring-1 ring-white/10 rounded-2xl p-3 sm:p-3.5 max-w-md w-full text-center relative shadow-[0_12px_40px_rgba(0,0,0,0.85)] flex flex-col gap-2.5">
+      <div className="pointer-events-auto bg-slate-800/95 backdrop-blur-md border border-orange-500/40 ring-1 ring-white/10 rounded-2xl p-3.5 sm:p-4 max-w-lg w-full text-center relative shadow-[0_12px_40px_rgba(0,0,0,0.85)] flex flex-col gap-3">
         {/* Compact Single-Line Header */}
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-700/80">
+        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-700/80">
           <div className="flex items-center gap-2 min-w-0 text-left">
             <div className="p-1.5 bg-orange-500/10 border border-orange-500/20 text-orange-400 rounded-lg flex-shrink-0">
-              <Timer className="w-3.5 h-3.5" />
+              <Timer className="w-5 h-5" />
             </div>
-            <h3 className="text-sm font-black text-white truncate" title={exerciseName}>
+            <h3 className="text-lg sm:text-xl font-black text-white truncate" title={exerciseName}>
               {exerciseName}
             </h3>
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black uppercase border flex-shrink-0 leading-none ${intensityBadgeClass}`}
+              className={`px-2 py-0.5 rounded-full text-sm font-black uppercase border flex-shrink-0 leading-none ${intensityBadgeClass}`}
               title={intensity}
             >
               {intensityShort}
             </span>
-            <span className="text-[11px] font-mono text-zinc-400 font-bold flex-shrink-0" title={`Target Rest: ${restSeconds}s`}>
+            <span className="text-base font-mono text-slate-300 font-bold flex-shrink-0" title={`Target Rest: ${restSeconds}s`}>
               {restSeconds}s
             </span>
           </div>
@@ -282,37 +282,37 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
           <div className="flex items-center gap-1 flex-shrink-0">
             <button
               onClick={syncTimeLeft}
-              className="p-1.5 text-zinc-400 hover:text-orange-400 hover:bg-zinc-800 rounded-lg transition-colors"
+              className="p-1.5 text-slate-300 hover:text-orange-400 hover:bg-slate-700 rounded-lg transition-colors"
               title="Sync with System Clock"
             >
-              <Clock className="w-4 h-4" />
+              <Clock className="w-5 h-5" />
             </button>
             <button
               onClick={onClose}
-              className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors"
+              className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition-colors"
               title="Dismiss Timer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Side-by-Side Countdown & Gym/Phone End Time + Linear Progress */}
-        <div className="w-full flex flex-col gap-2">
-          <div className="grid grid-cols-2 gap-2 items-stretch">
+        {/* Side-by-Side Countdown & Gym/Phone End Time */}
+        <div className="w-full flex flex-col gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 items-stretch">
             {/* Left: Countdown */}
-            <div className="bg-slate-900/80 border border-slate-700/80 rounded-xl px-2.5 py-2 flex flex-col items-center justify-center">
+            <div className="bg-slate-900/80 border border-slate-700/80 rounded-xl px-2.5 py-3 flex flex-col items-center justify-center">
               {hasFinished ? (
-                <div className="flex items-center gap-1.5 text-green-400 animate-bounce">
-                  <CheckCircle2 className="w-5 h-5" />
-                  <span className="text-sm font-black uppercase tracking-wider">Done!</span>
+                <div className="flex items-center gap-2 text-green-400 animate-bounce">
+                  <CheckCircle2 className="w-7 h-7" />
+                  <span className="text-xl font-black uppercase tracking-wider">Done!</span>
                 </div>
               ) : (
                 <>
-                  <span className="text-3xl sm:text-4xl font-mono font-black text-white tracking-tight leading-none">
+                  <span className="text-[44px] sm:text-[54px] font-mono font-black text-white tracking-tight leading-none">
                     {formatTime(timeLeft)}
                   </span>
-                  <span className={`text-[10px] font-black uppercase tracking-widest mt-1 leading-none ${isRunning ? 'text-orange-400' : 'text-slate-400'}`}>
+                  <span className={`text-[15px] font-black uppercase tracking-widest mt-1.5 leading-none ${isRunning ? 'text-orange-400' : 'text-slate-400'}`}>
                     {isRunning ? 'Rest' : 'Paused'}
                   </span>
                 </>
@@ -321,15 +321,15 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
 
             {/* Right: Expected Next Set Wall-Clock End Time */}
             <div
-              className={`rounded-xl px-2.5 py-2 border flex flex-col items-center justify-center transition-colors ${
+              className={`rounded-xl px-2.5 py-3 border flex flex-col items-center justify-center transition-colors ${
                 gymClockConfig
                   ? 'bg-cyan-950/60 border-cyan-400/40'
                   : 'bg-slate-900/80 border-slate-700/80'
               }`}
             >
-              <div className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider leading-none">
-                <Clock className={`w-3 h-3 flex-shrink-0 ${gymClockConfig ? 'text-cyan-400' : 'text-zinc-400'}`} />
-                <span className={gymClockConfig ? 'text-cyan-300' : 'text-zinc-400'}>
+              <div className="flex items-center justify-center gap-1 flex-wrap text-[13px] sm:text-sm font-black uppercase tracking-wider leading-none">
+                <Clock className={`w-4 h-4 flex-shrink-0 ${gymClockConfig ? 'text-cyan-400' : 'text-slate-400'}`} />
+                <span className={gymClockConfig ? 'text-cyan-300' : 'text-slate-300'}>
                   {gymClockConfig ? 'Gym End' : 'End (Phn)'}
                 </span>
                 {gymClockConfig && (
@@ -340,7 +340,7 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
               </div>
 
               <div
-                className={`text-2xl sm:text-[26px] font-mono font-black tracking-tight leading-none mt-1 ${
+                className={`text-[32px] sm:text-[40px] font-mono font-black tracking-tight leading-none mt-1.5 ${
                   hasFinished
                     ? 'text-green-400'
                     : gymClockConfig
@@ -349,17 +349,17 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
                       : 'text-cyan-300/60'
                     : isRunning
                     ? 'text-white'
-                    : 'text-zinc-400'
+                    : 'text-slate-400'
                 }`}
               >
                 {formatWallClockTime(displayEndTimestampMs, displayUse24Hour, true)}
               </div>
 
-              <div className="text-[9px] font-mono text-zinc-400 mt-1 leading-none flex items-center gap-1">
+              <div className="text-[13px] sm:text-sm font-mono text-slate-300 mt-1.5 leading-none flex items-center gap-1">
                 {gymClockConfig ? (
                   <>
                     <span>Now {formatWallClockTime(displayNowGymTimestampMs, displayUse24Hour, true)}</span>
-                    {!isRunning && !hasFinished && <span className="text-zinc-500">(est)</span>}
+                    {!isRunning && !hasFinished && <span className="text-slate-400">(est)</span>}
                   </>
                 ) : onUpdateGymClock && !showQuickSync ? (
                   <button
@@ -380,9 +380,9 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
           {showQuickSync && onUpdateGymClock && (
             <form
               onSubmit={handleApplyQuickSync}
-              className="bg-slate-900/90 border border-slate-700/80 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1.5"
+              className="bg-slate-900/90 border border-slate-700/80 rounded-xl px-3 py-2 flex items-center justify-between gap-2"
             >
-              <div className="flex items-center gap-0.5 bg-slate-950/90 border border-slate-700 rounded-lg px-1.5 py-0.5 focus-within:border-cyan-400">
+              <div className="flex items-center gap-1 bg-slate-950/90 border border-slate-700 rounded-lg px-2 py-1 focus-within:border-cyan-400">
                 <input
                   type="text"
                   inputMode="numeric"
@@ -390,9 +390,9 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
                   value={quickHours}
                   onChange={(e) => setQuickHours(e.target.value.replace(/\D/g, '').slice(0, 2))}
                   aria-label="Gym clock hours"
-                  className="w-6 bg-transparent text-center font-mono text-xs font-black text-white outline-none"
+                  className="w-8 bg-transparent text-center font-mono text-base font-black text-white outline-none"
                 />
-                <span className="text-zinc-500 font-mono text-xs font-black">:</span>
+                <span className="text-slate-400 font-mono text-base font-black">:</span>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -400,9 +400,9 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
                   value={quickMinutes}
                   onChange={(e) => setQuickMinutes(e.target.value.replace(/\D/g, '').slice(0, 2))}
                   aria-label="Gym clock minutes"
-                  className="w-6 bg-transparent text-center font-mono text-xs font-black text-white outline-none"
+                  className="w-8 bg-transparent text-center font-mono text-base font-black text-white outline-none"
                 />
-                <span className="text-zinc-500 font-mono text-xs font-black">:</span>
+                <span className="text-slate-400 font-mono text-base font-black">:</span>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -410,33 +410,33 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
                   value={quickSeconds}
                   onChange={(e) => setQuickSeconds(e.target.value.replace(/\D/g, '').slice(0, 2))}
                   aria-label="Gym clock seconds"
-                  className="w-6 bg-transparent text-center font-mono text-xs font-black text-cyan-300 outline-none"
+                  className="w-8 bg-transparent text-center font-mono text-base font-black text-cyan-300 outline-none"
                 />
               </div>
 
               <button
                 type="button"
                 onClick={() => setQuickUse24Hour((v) => !v)}
-                className="px-1.5 py-1 bg-zinc-900 border border-zinc-800 rounded-lg text-[10px] font-mono text-zinc-300 hover:text-white"
+                className="px-2 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-sm font-mono text-slate-200 hover:text-white"
               >
                 {quickUse24Hour ? '24h' : '12h'}
               </button>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1 px-2 py-1 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-[10px] font-black uppercase tracking-wider"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-sm font-black uppercase tracking-wider"
                 >
-                  <Check className="w-3 h-3" />
+                  <Check className="w-4 h-4" />
                   Sync
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowQuickSync(false)}
-                  className="p-1 text-zinc-500 hover:text-white"
+                  className="p-1.5 text-slate-400 hover:text-white"
                   title="Cancel"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </form>
@@ -444,11 +444,11 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
         </div>
 
         {/* Single-Row Timer Controls + Dismiss */}
-        <div className="flex items-center justify-center gap-1.5 w-full">
+        <div className="flex items-center justify-center gap-1.5 sm:gap-2 w-full">
           <button
             onClick={() => handleAdjustTime(-10)}
             disabled={timeLeft <= 0}
-            className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors disabled:opacity-40 text-xs font-bold font-mono active:scale-95"
+            className="px-2.5 sm:px-3 py-2.5 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors disabled:opacity-40 text-base sm:text-lg font-bold font-mono active:scale-95"
             title="Subtract 10 Seconds"
           >
             -10s
@@ -457,22 +457,22 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
           <button
             onClick={handleTogglePlayPause}
             disabled={hasFinished}
-            className="flex-1 py-2 px-3 bg-orange-500 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-orange-600 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40 shadow-lg shadow-orange-500/20 active:scale-95"
+            className="flex-1 py-2.5 px-3 bg-orange-500 text-white rounded-xl text-base sm:text-lg font-black uppercase tracking-wider hover:bg-orange-600 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40 shadow-lg shadow-orange-500/20 active:scale-95"
           >
             {isRunning ? (
               <>
-                <Pause className="w-3.5 h-3.5" /> Pause
+                <Pause className="w-5 h-5" /> Pause
               </>
             ) : (
               <>
-                <Play className="w-3.5 h-3.5" /> Play
+                <Play className="w-5 h-5" /> Play
               </>
             )}
           </button>
 
           <button
             onClick={() => handleAdjustTime(10)}
-            className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors text-xs font-bold font-mono active:scale-95"
+            className="px-2.5 sm:px-3 py-2.5 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors text-base sm:text-lg font-bold font-mono active:scale-95"
             title="Add 10 Seconds"
           >
             +10s
@@ -480,15 +480,15 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
 
           <button
             onClick={handleReset}
-            className="p-2 bg-slate-900/90 border border-slate-700/90 text-slate-300 rounded-xl hover:text-white hover:border-slate-500 transition-colors active:scale-95"
+            className="p-2.5 bg-slate-900/90 border border-slate-700/90 text-slate-300 rounded-xl hover:text-white hover:border-slate-500 transition-colors active:scale-95"
             title="Reset Timer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-5 h-5" />
           </button>
 
           <button
             onClick={onClose}
-            className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 hover:bg-slate-700 text-slate-200 hover:text-white text-[11px] font-black uppercase tracking-wider rounded-xl transition-colors active:scale-95"
+            className="px-2.5 sm:px-3 py-2.5 bg-slate-900/90 border border-slate-700/90 hover:bg-slate-700 text-slate-200 hover:text-white text-sm sm:text-base font-black uppercase tracking-wider rounded-xl transition-colors active:scale-95"
             title="Dismiss Timer"
           >
             Dismiss
