@@ -6,7 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { auth, db, handleFirestoreError } from '../lib/firebase';
 import { doc, onSnapshot, setDoc, collection, query, where, writeBatch } from 'firebase/firestore';
-import { UserPlan, Intensity, Workout, OperationType } from '../types';
+import { UserPlan, Intensity, Workout, PlannedSet, OperationType } from '../types';
 import { PlanEditor } from './PlanEditor';
 import { WorkoutHistory } from './WorkoutHistory';
 import { IntensityChart } from './IntensityChart';
@@ -23,6 +23,7 @@ import {
   getOrderedExerciseNames,
   createExerciseOrderItems,
   parseWorkoutDate,
+  getRestPausePeriod,
   GymClockConfig,
   loadGymClockConfig,
   saveGymClockConfig,
@@ -305,7 +306,11 @@ export function Dashboard({ onRegisterExport }: DashboardProps) {
             <div className="flex flex-wrap justify-center gap-3">
                <span className="text-red-400 font-mono whitespace-nowrap">Heavy: 3×8 ({userPlan.dayMetadata?.Heavy?.restPeriod ?? 90}s rest)</span>
                <span className="text-zinc-700 hidden sm:inline">|</span>
-               <span className="text-blue-400 font-mono whitespace-nowrap">Light: 2×15 ({userPlan.dayMetadata?.Light?.restPeriod ?? 90}s rest)</span>
+               <span className="text-blue-400 font-mono whitespace-nowrap">
+                 {(Object.values(userPlan.Light || {}) as PlannedSet[]).some(t => t?.setStyle === 'rest-pause')
+                   ? `Light: 2×15 / DC RP (${getRestPausePeriod(userPlan)}s RP, ${userPlan.dayMetadata?.Light?.restPeriod ?? 90}s rest)`
+                   : `Light: 2×15 (${userPlan.dayMetadata?.Light?.restPeriod ?? 90}s rest)`}
+               </span>
                <span className="text-zinc-700 hidden sm:inline">|</span>
                <span className="text-orange-400 font-mono whitespace-nowrap">Medium: 3×12 ({userPlan.dayMetadata?.Medium?.restPeriod ?? 90}s rest)</span>
             </div>

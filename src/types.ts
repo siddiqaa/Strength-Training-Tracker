@@ -5,11 +5,14 @@
 
 export type Intensity = 'Heavy' | 'Light' | 'Medium';
 
+export type SetStyle = 'straight' | 'rest-pause';
+
 export interface PlannedSet {
   weight: number;
   sets: number;
   reps: string;
   isBW?: boolean;
+  setStyle?: SetStyle;
 }
 
 export type DayPlan = Record<string, PlannedSet>;
@@ -49,6 +52,7 @@ export interface ExerciseMetadata {
 
 export interface DayMetadata {
   restPeriod?: number;
+  restPausePeriod?: number;
 }
 
 export interface ExerciseOrderItem {
@@ -96,6 +100,7 @@ export interface Workout {
   rpe?: 'E' | 'M' | 'H';
   isBW?: boolean;
   goalAchieved?: boolean;
+  setStyle?: SetStyle;
 }
 
 export interface UserProfile {

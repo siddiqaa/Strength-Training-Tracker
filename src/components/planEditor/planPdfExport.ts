@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { UserPlan, PlannedSet } from '../../types';
-import { calculateEffectiveWeight } from '../../lib/workoutUtils';
+import { calculateEffectiveWeight, getRestPausePeriod } from '../../lib/workoutUtils';
 
 export function generatePlanPDF(editedPlan: UserPlan, activeExercises: string[]): void {
   const doc = new jsPDF('portrait');
@@ -13,14 +13,19 @@ export function generatePlanPDF(editedPlan: UserPlan, activeExercises: string[])
   doc.setFontSize(14);
   doc.text('Exercise Plan', 14, 32);
 
+  const hasLightRP = activeExercises.some(ex => editedPlan.Light[ex]?.setStyle === 'rest-pause');
+
   const planRows = activeExercises.map(ex => {
     const meta = editedPlan.exerciseMetadata?.[ex];
     const isBarbell = meta?.equipment === 'barbell' || (!meta?.equipment && ex.toLowerCase().includes('barbell'));
     const isDumbbell = meta?.equipment === '2 dumbbell' || (!meta?.equipment && (ex.toLowerCase().includes('dumbbell') || /\bdb\b/i.test(ex)) && !ex.toLowerCase().includes('1 dumbbell'));
 
-    const formatCell = (day: PlannedSet | undefined) => {
+    const formatCell = (day: PlannedSet | undefined, isLight = false) => {
       if (!day) return '-';
-      const base = `${day.sets}x${day.reps} @ ${day.isBW ? 'BW' : day.weight}`;
+      const isRP = isLight && day.setStyle === 'rest-pause';
+      const base = isRP
+        ? `RP ${day.reps} @ ${day.isBW ? 'BW' : day.weight}`
+        : `${day.sets}x${day.reps} @ ${day.isBW ? 'BW' : day.weight}`;
       if (!day.isBW && day.weight !== undefined && day.weight !== null) {
         if (isBarbell) {
           const totalWeight = calculateEffectiveWeight(day.weight, 'barbell', false);
@@ -39,13 +44,14 @@ export function generatePlanPDF(editedPlan: UserPlan, activeExercises: string[])
     return [
       ex + (metadataStr ? '\n' + metadataStr : ''),
       formatCell(editedPlan.Heavy[ex]),
-      formatCell(editedPlan.Light[ex]),
+      formatCell(editedPlan.Light[ex], true),
       formatCell(editedPlan.Medium[ex])
     ];
   });
 
   const heavyRest = editedPlan.dayMetadata?.Heavy?.restPeriod ?? 90;
   const lightRest = editedPlan.dayMetadata?.Light?.restPeriod ?? 90;
+  const lightRpRest = getRestPausePeriod(editedPlan);
   const mediumRest = editedPlan.dayMetadata?.Medium?.restPeriod ?? 90;
 
   autoTable(doc, {
@@ -53,7 +59,9 @@ export function generatePlanPDF(editedPlan: UserPlan, activeExercises: string[])
     head: [[
       'Exercise', 
       `Day 1 (Heavy)\nRest: ${heavyRest}s`, 
-      `Day 2 (Light)\nRest: ${lightRest}s`, 
+      hasLightRP
+        ? `Day 2 (Light)\nRest: ${lightRest}s | RP: ${lightRpRest}s`
+        : `Day 2 (Light)\nRest: ${lightRest}s`, 
       `Day 3 (Medium)\nRest: ${mediumRest}s`
     ]],
     body: planRows,
@@ -64,11 +72,14 @@ export function generatePlanPDF(editedPlan: UserPlan, activeExercises: string[])
   });
 
   // Volume totals
-  const getVol = (set: PlannedSet | undefined, exercise: string) => {
+  const getVol = (set: PlannedSet | undefined, exercise: string, intensity: 'Heavy' | 'Light' | 'Medium') => {
     if (!set) return 0;
     const reps = parseInt(set.reps) || 0;
     const equipment = editedPlan.exerciseMetadata?.[exercise]?.equipment;
     const effWeight = calculateEffectiveWeight(set.weight, equipment, set.isBW);
+    if (intensity === 'Light' && set.setStyle === 'rest-pause') {
+      return reps * effWeight;
+    }
     return set.sets * reps * effWeight;
   };
 
@@ -90,13 +101,14 @@ export function generatePlanPDF(editedPlan: UserPlan, activeExercises: string[])
         };
       }
       
+      const lightTarget = editedPlan.Light[exercise];
       acc[key].heavy += editedPlan.Heavy[exercise]?.sets || 0;
-      acc[key].light += editedPlan.Light[exercise]?.sets || 0;
+      acc[key].light += lightTarget ? (lightTarget.setStyle === 'rest-pause' ? 1 : lightTarget.sets) : 0;
       acc[key].medium += editedPlan.Medium[exercise]?.sets || 0;
 
-      acc[key].heavyVol += getVol(editedPlan.Heavy[exercise], exercise);
-      acc[key].lightVol += getVol(editedPlan.Light[exercise], exercise);
-      acc[key].mediumVol += getVol(editedPlan.Medium[exercise], exercise);
+      acc[key].heavyVol += getVol(editedPlan.Heavy[exercise], exercise, 'Heavy');
+      acc[key].lightVol += getVol(lightTarget, exercise, 'Light');
+      acc[key].mediumVol += getVol(editedPlan.Medium[exercise], exercise, 'Medium');
     }
     return acc;
   }, {} as Record<string, { pushPull: string, muscleGroup: string, heavy: number, light: number, medium: number, heavyVol: number, lightVol: number, mediumVol: number }>);

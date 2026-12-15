@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { calculateShowDeloadBadge, getLastDeloadPeriod, formatDeloadPeriod, getOrderedExerciseNames, createExerciseOrderItems, createExerciseOrderTuples, isSameDay, getLastDayWorkoutForExercise, parseWorkoutDate, isBWTarget, getWorkoutTotalReps, getWorkoutPlotValue, calculate60DayVolumeData, calculateEffectiveWeight, getYouTubeEmbedUrl, normalizeVideoUrl, isGoalAchieved, filterLast60DaysWorkouts, computeGymClockOffsetMs, getGymClockTimestamp, formatWallClockTime, formatOffsetDelta } from './workoutUtils';
+import { calculateShowDeloadBadge, getLastDeloadPeriod, formatDeloadPeriod, getOrderedExerciseNames, createExerciseOrderItems, createExerciseOrderTuples, isSameDay, getLastDayWorkoutForExercise, parseWorkoutDate, isBWTarget, getWorkoutTotalReps, getWorkoutPlotValue, calculate60DayVolumeData, calculateEffectiveWeight, getYouTubeEmbedUrl, normalizeVideoUrl, isGoalAchieved, isRestPausePlanTarget, isRestPauseWorkout, getRestPausePeriod, formatRestPauseReps, filterLast60DaysWorkouts, computeGymClockOffsetMs, getGymClockTimestamp, formatWallClockTime, formatOffsetDelta } from './workoutUtils';
 import { Workout, UserPlan, MUSCLE_GROUPS } from '../types';
 
 describe('createExerciseOrderItems', () => {
@@ -993,5 +993,151 @@ describe('Gym Clock Offset & End Time Calculations', () => {
     expect(formatOffsetDelta(3_720_000)).toBe('+1h 2m');
   });
 });
+
+describe('Doggcrapp Rest-Pause Light Days', () => {
+  const dcPlan: UserPlan = {
+    userId: 'u1',
+    Heavy: {
+      'Bench Press': { weight: 200, sets: 3, reps: '8' },
+    },
+    Light: {
+      'Bench Press': { weight: 120, sets: 3, reps: '15', setStyle: 'rest-pause' },
+      'Squat': { weight: 150, sets: 2, reps: '15', setStyle: 'straight' },
+    },
+    Medium: {
+      'Bench Press': { weight: 150, sets: 3, reps: '12' },
+    },
+    dayMetadata: {
+      Light: { restPeriod: 90, restPausePeriod: 25 },
+    },
+  };
+
+  it('clamps Light-day restPausePeriod to 15-30s with a 20s default', () => {
+    expect(getRestPausePeriod(undefined)).toBe(20);
+    expect(getRestPausePeriod({ ...dcPlan, dayMetadata: { Light: { restPeriod: 90 } } })).toBe(20);
+    expect(getRestPausePeriod(dcPlan)).toBe(25);
+    expect(getRestPausePeriod({ ...dcPlan, dayMetadata: { Light: { restPausePeriod: 8 } } })).toBe(15);
+    expect(getRestPausePeriod({ ...dcPlan, dayMetadata: { Light: { restPausePeriod: 45 } } })).toBe(30);
+  });
+
+  it('identifies Rest-Pause plan targets strictly on Light days', () => {
+    expect(isRestPausePlanTarget(dcPlan.Light['Bench Press'], 'Light')).toBe(true);
+    expect(isRestPausePlanTarget(dcPlan.Light['Squat'], 'Light')).toBe(false);
+    expect(isRestPausePlanTarget({ weight: 200, sets: 3, reps: '15', setStyle: 'rest-pause' }, 'Heavy')).toBe(false);
+    expect(isRestPausePlanTarget({ weight: 150, sets: 3, reps: '15', setStyle: 'rest-pause' }, 'Medium')).toBe(false);
+  });
+
+  it('formats Rest-Pause mini-set reps concisely', () => {
+    const base: Workout = {
+      userId: 'u1',
+      exerciseName: 'Bench Press',
+      intensity: 'Light',
+      weight: 120,
+      set1: 9,
+      set2: 5,
+      set3: 3,
+      setStyle: 'rest-pause',
+      date: Date.now(),
+    };
+    expect(formatRestPauseReps(base)).toBe('9+5+3');
+    expect(formatRestPauseReps({ ...base, set3: 0 })).toBe('9+5');
+    expect(formatRestPauseReps({ ...base, set2: 0, set3: 0 })).toBe('9');
+  });
+
+  it('marks Rest-Pause goalAchieved true when cumulative mini-set reps meet or exceed target', () => {
+    const hitExact: Workout = {
+      userId: 'u1',
+      exerciseName: 'Bench Press',
+      intensity: 'Light',
+      weight: 120,
+      set1: 8,
+      set2: 4,
+      set3: 3,
+      targetSets: 3,
+      targetReps: '15',
+      setStyle: 'rest-pause',
+      date: Date.now(),
+    };
+    expect(isRestPauseWorkout(hitExact)).toBe(true);
+    expect(isGoalAchieved(hitExact, dcPlan)).toBe(true);
+
+    const exceeded: Workout = { ...hitExact, set1: 10, set2: 5, set3: 3 };
+    expect(isGoalAchieved(exceeded, dcPlan)).toBe(true);
+
+    const hitInTwoMiniSets: Workout = { ...hitExact, set1: 10, set2: 5, set3: 0 };
+    expect(isGoalAchieved(hitInTwoMiniSets, dcPlan)).toBe(true);
+  });
+
+  it('marks Rest-Pause goalAchieved false when cumulative mini-set reps fall short of target', () => {
+    const fellShort: Workout = {
+      userId: 'u1',
+      exerciseName: 'Bench Press',
+      intensity: 'Light',
+      weight: 120,
+      set1: 8,
+      set2: 4,
+      set3: 2, // total 14 < 15
+      targetSets: 3,
+      targetReps: '15',
+      setStyle: 'rest-pause',
+      date: Date.now(),
+    };
+    expect(isGoalAchieved(fellShort, dcPlan)).toBe(false);
+  });
+
+  it('keeps straight-set Light exercises and legacy logs without setStyle on per-set goal rules', () => {
+    const straightLightFail: Workout = {
+      userId: 'u1',
+      exerciseName: 'Squat',
+      intensity: 'Light',
+      weight: 150,
+      set1: 16,
+      set2: 14, // misses 15 per set even though total is 30
+      targetSets: 2,
+      targetReps: '15',
+      setStyle: 'straight',
+      date: Date.now(),
+    };
+    expect(isGoalAchieved(straightLightFail, dcPlan)).toBe(false);
+
+    const legacyLightLogBeforeRP: Workout = {
+      userId: 'u1',
+      exerciseName: 'Bench Press',
+      intensity: 'Light',
+      weight: 120,
+      set1: 10,
+      set2: 10, // legacy straight-set log without setStyle; fails 15 per set despite sum=20
+      targetSets: 2,
+      targetReps: '15',
+      date: Date.now(),
+    };
+    expect(isRestPauseWorkout(legacyLightLogBeforeRP)).toBe(false);
+    expect(isGoalAchieved(legacyLightLogBeforeRP, dcPlan)).toBe(false);
+  });
+
+  it('uses recorded targetReps for historical Rest-Pause logs if plan later switches back to straight sets', () => {
+    const planSwitchedBack: UserPlan = {
+      ...dcPlan,
+      Light: {
+        'Bench Press': { weight: 120, sets: 2, reps: '12', setStyle: 'straight' },
+      },
+    };
+    const historicalRPLog: Workout = {
+      userId: 'u1',
+      exerciseName: 'Bench Press',
+      intensity: 'Light',
+      weight: 120,
+      set1: 8,
+      set2: 4,
+      set3: 2, // total 14: < recorded targetReps 15, even though plan now says 12
+      targetSets: 3,
+      targetReps: '15',
+      setStyle: 'rest-pause',
+      date: Date.now(),
+    };
+    expect(isGoalAchieved(historicalRPLog, planSwitchedBack)).toBe(false);
+  });
+});
+
 
 

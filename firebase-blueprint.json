@@ -42,6 +42,11 @@
         "goalAchieved": {
           "type": "boolean",
           "description": "Whether the workout target sets and reps were achieved."
+        },
+        "setStyle": {
+          "type": "string",
+          "enum": ["straight", "rest-pause"],
+          "description": "Set execution style: standard straight sets or Doggcrapp rest-pause mini-sets."
         }
       },
       "required": ["userId", "date", "exerciseName", "weight", "reps", "intensity"]
