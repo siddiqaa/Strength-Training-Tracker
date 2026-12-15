@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Intensity } from '../types';
-import { X, Play, Pause, RotateCcw, Plus, Minus, Timer, CheckCircle2, Clock, Hourglass, Dumbbell } from 'lucide-react';
-import { formatDuration } from '../lib/workoutUtils';
+import { X, Play, Pause, RotateCcw, Timer, CheckCircle2, Clock, Check } from 'lucide-react';
+import {
+  GymClockConfig,
+  getGymClockTimestamp,
+  formatWallClockTime,
+  formatOffsetDelta,
+  computeGymClockOffsetMs,
+} from '../lib/workoutUtils';
 
 interface RestTimerModalProps {
   isOpen: boolean;
@@ -9,10 +15,8 @@ interface RestTimerModalProps {
   restSeconds: number;
   exerciseName: string;
   intensity: Intensity;
-  sessionRemainingSeconds?: number;
-  sessionTotalPlannedSets?: number;
-  sessionCompletedSets?: number;
-  sessionForecastSeconds?: number;
+  gymClockConfig?: GymClockConfig | null;
+  onUpdateGymClock?: (config: GymClockConfig | null) => void;
 }
 
 export const RestTimerModal: React.FC<RestTimerModalProps> = ({
@@ -21,14 +25,19 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
   restSeconds,
   exerciseName,
   intensity,
-  sessionRemainingSeconds,
-  sessionTotalPlannedSets,
-  sessionCompletedSets,
-  sessionForecastSeconds,
+  gymClockConfig,
+  onUpdateGymClock,
 }) => {
   const [timeLeft, setTimeLeft] = useState(restSeconds);
   const [isRunning, setIsRunning] = useState(true);
   const [hasFinished, setHasFinished] = useState(false);
+  const [targetEndMs, setTargetEndMs] = useState<number>(() => Date.now() + restSeconds * 1000);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [showQuickSync, setShowQuickSync] = useState(false);
+  const [quickHours, setQuickHours] = useState('');
+  const [quickMinutes, setQuickMinutes] = useState('');
+  const [quickSeconds, setQuickSeconds] = useState('00');
+  const [quickUse24Hour, setQuickUse24Hour] = useState(gymClockConfig?.use24Hour ?? false);
   
   // Store target end timestamp (Date.now() + remainingMs) to prevent background throttling drift
   const endTimeRef = useRef<number>(Date.now() + restSeconds * 1000);
@@ -78,14 +87,28 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
   // Reset timer state when modal opens
   useEffect(() => {
     if (isOpen) {
-      endTimeRef.current = Date.now() + restSeconds * 1000;
+      const now = Date.now();
+      const nextEnd = now + restSeconds * 1000;
+      endTimeRef.current = nextEnd;
+      setTargetEndMs(nextEnd);
+      setNowMs(now);
       setTimeLeft(restSeconds);
       setIsRunning(true);
       setHasFinished(false);
+      setShowQuickSync(false);
     } else {
       if (timerRef.current) clearInterval(timerRef.current);
     }
   }, [isOpen, restSeconds]);
+
+  // Keep live wall clock ticking while modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const clockInterval = setInterval(() => {
+      setNowMs(Date.now());
+    }, 500);
+    return () => clearInterval(clockInterval);
+  }, [isOpen]);
 
   // Handle countdown interval & visibility/focus sync
   useEffect(() => {
@@ -150,11 +173,11 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
   const progressPercent = Math.max(0, Math.min(100, (timeLeft / (restSeconds || 1)) * 100));
 
   const handleAdjustTime = (delta: number) => {
-    setTimeLeft((prev) => {
-      const newTime = Math.max(0, prev + delta);
-      endTimeRef.current = Date.now() + newTime * 1000;
-      return newTime;
-    });
+    const newTime = Math.max(0, timeLeft + delta);
+    const nextEnd = Date.now() + newTime * 1000;
+    endTimeRef.current = nextEnd;
+    setTimeLeft(newTime);
+    setTargetEndMs(nextEnd);
     if (hasFinished && delta > 0) {
       setHasFinished(false);
       setIsRunning(true);
@@ -162,7 +185,9 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
   };
 
   const handleReset = () => {
-    endTimeRef.current = Date.now() + restSeconds * 1000;
+    const nextEnd = Date.now() + restSeconds * 1000;
+    endTimeRef.current = nextEnd;
+    setTargetEndMs(nextEnd);
     setTimeLeft(restSeconds);
     setIsRunning(true);
     setHasFinished(false);
@@ -171,12 +196,56 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
   const handleTogglePlayPause = () => {
     if (!isRunning) {
       // When resuming from pause, recalculate endTimeRef based on current timeLeft
-      endTimeRef.current = Date.now() + timeLeft * 1000;
+      const nextEnd = Date.now() + timeLeft * 1000;
+      endTimeRef.current = nextEnd;
+      setTargetEndMs(nextEnd);
       setIsRunning(true);
     } else {
       setIsRunning(false);
     }
   };
+
+  const handleOpenQuickSync = () => {
+    const mode24 = gymClockConfig?.use24Hour ?? quickUse24Hour;
+    const baseTs = gymClockConfig ? getGymClockTimestamp(Date.now(), gymClockConfig.offsetMs) : Date.now();
+    const d = new Date(baseTs);
+    const hrs = mode24 ? d.getHours() : (d.getHours() % 12 || 12);
+    setQuickUse24Hour(mode24);
+    setQuickHours(mode24 ? hrs.toString().padStart(2, '0') : String(hrs));
+    setQuickMinutes(d.getMinutes().toString().padStart(2, '0'));
+    setQuickSeconds(d.getSeconds().toString().padStart(2, '0'));
+    setShowQuickSync(true);
+  };
+
+  const handleApplyQuickSync = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateGymClock) return;
+    const h = parseInt(quickHours.trim(), 10);
+    const m = parseInt(quickMinutes.trim(), 10);
+    const s = quickSeconds.trim() === '' ? 0 : parseInt(quickSeconds.trim(), 10);
+    const minH = quickUse24Hour ? 0 : 1;
+    const maxH = quickUse24Hour ? 23 : 12;
+    if (isNaN(h) || h < minH || h > maxH || isNaN(m) || m < 0 || m > 59 || isNaN(s) || s < 0 || s > 59) {
+      return;
+    }
+    const syncNow = Date.now();
+    const offsetMs = computeGymClockOffsetMs(h, m, s, quickUse24Hour, syncNow);
+    onUpdateGymClock({
+      offsetMs,
+      use24Hour: quickUse24Hour,
+      syncedAt: syncNow,
+    });
+    setShowQuickSync(false);
+  };
+
+  const effectivePhoneEndMs = isRunning ? targetEndMs : nowMs + timeLeft * 1000;
+  const displayUse24Hour = gymClockConfig?.use24Hour ?? false;
+  const displayEndTimestampMs = gymClockConfig
+    ? getGymClockTimestamp(effectivePhoneEndMs, gymClockConfig.offsetMs)
+    : effectivePhoneEndMs;
+  const displayNowGymTimestampMs = gymClockConfig
+    ? getGymClockTimestamp(nowMs, gymClockConfig.offsetMs)
+    : nowMs;
 
   const intensityBadgeClass =
     intensity === 'Heavy'
@@ -185,72 +254,198 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
       ? 'bg-blue-500/10 text-blue-500 border-blue-500/30'
       : 'bg-orange-500/10 text-orange-500 border-orange-500/30';
 
+  const intensityShort = intensity === 'Heavy' ? 'H' : intensity === 'Light' ? 'L' : 'M';
+
   return (
-    <div 
-      className="fixed inset-0 pointer-events-none z-[9999] flex items-center justify-center p-4 animate-in fade-in duration-150"
+    <div
+      className="fixed inset-0 pointer-events-none z-[9999] flex items-end justify-center p-3 sm:pb-5 animate-in fade-in duration-150"
     >
-      <div className="pointer-events-auto bg-zinc-900 border border-zinc-700 rounded-3xl p-5 sm:p-6 max-w-md w-full text-center relative shadow-2xl shadow-black/80 flex flex-col gap-4 sm:gap-5">
-        {/* Header: Exercise info + Sync & Close actions */}
-        <div className="flex items-start justify-between w-full pb-3 border-b border-zinc-800">
-          <div className="flex items-center gap-3 min-w-0 text-left">
-            <div className="p-2.5 bg-orange-500/10 border border-orange-500/20 text-orange-400 rounded-xl flex-shrink-0">
-              <Timer className="w-5 h-5" />
+      <div className="pointer-events-auto bg-slate-800/95 backdrop-blur-md border border-orange-500/40 ring-1 ring-white/10 rounded-2xl p-3 sm:p-3.5 max-w-md w-full text-center relative shadow-[0_12px_40px_rgba(0,0,0,0.85)] flex flex-col gap-2.5">
+        {/* Compact Single-Line Header */}
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-700/80">
+          <div className="flex items-center gap-2 min-w-0 text-left">
+            <div className="p-1.5 bg-orange-500/10 border border-orange-500/20 text-orange-400 rounded-lg flex-shrink-0">
+              <Timer className="w-3.5 h-3.5" />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base sm:text-lg font-black text-white truncate max-w-[200px] sm:max-w-[240px]" title={exerciseName}>
-                  {exerciseName}
-                </h3>
-                <span className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-xs font-black uppercase tracking-wider border flex-shrink-0 ${intensityBadgeClass}`}>
-                  {intensity}
-                </span>
-              </div>
-              <span className="text-xs text-zinc-400 font-medium block mt-0.5">
-                Target Rest: <span className="font-mono text-zinc-300 font-bold">{restSeconds}s</span>
-              </span>
-            </div>
+            <h3 className="text-sm font-black text-white truncate" title={exerciseName}>
+              {exerciseName}
+            </h3>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black uppercase border flex-shrink-0 leading-none ${intensityBadgeClass}`}
+              title={intensity}
+            >
+              {intensityShort}
+            </span>
+            <span className="text-[11px] font-mono text-zinc-400 font-bold flex-shrink-0" title={`Target Rest: ${restSeconds}s`}>
+              {restSeconds}s
+            </span>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
+          <div className="flex items-center gap-1 flex-shrink-0">
             <button
               onClick={syncTimeLeft}
-              className="p-2 text-zinc-400 hover:text-orange-400 hover:bg-zinc-800 rounded-xl transition-colors"
+              className="p-1.5 text-zinc-400 hover:text-orange-400 hover:bg-zinc-800 rounded-lg transition-colors"
               title="Sync with System Clock"
             >
-              <Clock className="w-5 h-5" />
+              <Clock className="w-4 h-4" />
             </button>
             <button
               onClick={onClose}
-              className="p-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-xl transition-colors"
+              className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors"
               title="Dismiss Timer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Digital Countdown & Linear Progress (No Circle) */}
-        <div className="w-full flex flex-col items-center justify-center py-2 sm:py-3">
-          {hasFinished ? (
-            <div className="flex items-center gap-2.5 text-green-400 py-2 animate-bounce">
-              <CheckCircle2 className="w-8 h-8" />
-              <span className="text-xl sm:text-2xl font-black uppercase tracking-widest">
-                Rest Done!
-              </span>
+        {/* Side-by-Side Countdown & Gym/Phone End Time + Linear Progress */}
+        <div className="w-full flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-2 items-stretch">
+            {/* Left: Countdown */}
+            <div className="bg-slate-900/80 border border-slate-700/80 rounded-xl px-2.5 py-2 flex flex-col items-center justify-center">
+              {hasFinished ? (
+                <div className="flex items-center gap-1.5 text-green-400 animate-bounce">
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span className="text-sm font-black uppercase tracking-wider">Done!</span>
+                </div>
+              ) : (
+                <>
+                  <span className="text-3xl sm:text-4xl font-mono font-black text-white tracking-tight leading-none">
+                    {formatTime(timeLeft)}
+                  </span>
+                  <span className={`text-[10px] font-black uppercase tracking-widest mt-1 leading-none ${isRunning ? 'text-orange-400' : 'text-slate-400'}`}>
+                    {isRunning ? 'Rest' : 'Paused'}
+                  </span>
+                </>
+              )}
             </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center gap-1.5">
-              <span className="text-5xl sm:text-6xl font-mono font-black text-white tracking-tight leading-none drop-shadow">
-                {formatTime(timeLeft)}
-              </span>
-              <span className={`text-xs sm:text-sm font-black uppercase tracking-widest ${isRunning ? 'text-orange-400' : 'text-zinc-500'}`}>
-                {isRunning ? 'Resting...' : 'Paused'}
-              </span>
+
+            {/* Right: Expected Next Set Wall-Clock End Time */}
+            <div
+              className={`rounded-xl px-2.5 py-2 border flex flex-col items-center justify-center transition-colors ${
+                gymClockConfig
+                  ? 'bg-cyan-950/60 border-cyan-400/40'
+                  : 'bg-slate-900/80 border-slate-700/80'
+              }`}
+            >
+              <div className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider leading-none">
+                <Clock className={`w-3 h-3 flex-shrink-0 ${gymClockConfig ? 'text-cyan-400' : 'text-zinc-400'}`} />
+                <span className={gymClockConfig ? 'text-cyan-300' : 'text-zinc-400'}>
+                  {gymClockConfig ? 'Gym End' : 'End (Phn)'}
+                </span>
+                {gymClockConfig && (
+                  <span className="font-mono text-cyan-400/90 font-bold">
+                    {formatOffsetDelta(gymClockConfig.offsetMs)}
+                  </span>
+                )}
+              </div>
+
+              <div
+                className={`text-2xl sm:text-[26px] font-mono font-black tracking-tight leading-none mt-1 ${
+                  hasFinished
+                    ? 'text-green-400'
+                    : gymClockConfig
+                    ? isRunning
+                      ? 'text-cyan-300'
+                      : 'text-cyan-300/60'
+                    : isRunning
+                    ? 'text-white'
+                    : 'text-zinc-400'
+                }`}
+              >
+                {formatWallClockTime(displayEndTimestampMs, displayUse24Hour, true)}
+              </div>
+
+              <div className="text-[9px] font-mono text-zinc-400 mt-1 leading-none flex items-center gap-1">
+                {gymClockConfig ? (
+                  <>
+                    <span>Now {formatWallClockTime(displayNowGymTimestampMs, displayUse24Hour, true)}</span>
+                    {!isRunning && !hasFinished && <span className="text-zinc-500">(est)</span>}
+                  </>
+                ) : onUpdateGymClock && !showQuickSync ? (
+                  <button
+                    type="button"
+                    onClick={handleOpenQuickSync}
+                    className="text-orange-400 hover:text-orange-300 underline underline-offset-2 font-bold"
+                  >
+                    Sync gym
+                  </button>
+                ) : (
+                  <span>{!isRunning && !hasFinished ? 'est.' : 'Phone clk'}</span>
+                )}
+              </div>
             </div>
+          </div>
+
+          {/* Inline Quick Gym Clock Sync (only when opened) */}
+          {showQuickSync && onUpdateGymClock && (
+            <form
+              onSubmit={handleApplyQuickSync}
+              className="bg-slate-900/90 border border-slate-700/80 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1.5"
+            >
+              <div className="flex items-center gap-0.5 bg-slate-950/90 border border-slate-700 rounded-lg px-1.5 py-0.5 focus-within:border-cyan-400">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={2}
+                  value={quickHours}
+                  onChange={(e) => setQuickHours(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                  aria-label="Gym clock hours"
+                  className="w-6 bg-transparent text-center font-mono text-xs font-black text-white outline-none"
+                />
+                <span className="text-zinc-500 font-mono text-xs font-black">:</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={2}
+                  value={quickMinutes}
+                  onChange={(e) => setQuickMinutes(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                  aria-label="Gym clock minutes"
+                  className="w-6 bg-transparent text-center font-mono text-xs font-black text-white outline-none"
+                />
+                <span className="text-zinc-500 font-mono text-xs font-black">:</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={2}
+                  value={quickSeconds}
+                  onChange={(e) => setQuickSeconds(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                  aria-label="Gym clock seconds"
+                  className="w-6 bg-transparent text-center font-mono text-xs font-black text-cyan-300 outline-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setQuickUse24Hour((v) => !v)}
+                className="px-1.5 py-1 bg-zinc-900 border border-zinc-800 rounded-lg text-[10px] font-mono text-zinc-300 hover:text-white"
+              >
+                {quickUse24Hour ? '24h' : '12h'}
+              </button>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 px-2 py-1 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-[10px] font-black uppercase tracking-wider"
+                >
+                  <Check className="w-3 h-3" />
+                  Sync
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickSync(false)}
+                  className="p-1 text-zinc-500 hover:text-white"
+                  title="Cancel"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </form>
           )}
 
           {/* Sleek linear progress indicator */}
-          <div className="w-full bg-zinc-800/90 h-2 sm:h-2.5 rounded-full overflow-hidden mt-3 sm:mt-4 shadow-inner">
+          <div className="w-full bg-slate-900/90 h-1.5 rounded-full overflow-hidden shadow-inner">
             <div
               className={`h-full transition-all duration-300 ease-linear ${
                 hasFinished ? 'bg-green-500 shadow-green-500/50' : 'bg-orange-500 shadow-orange-500/50'
@@ -260,12 +455,12 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
           </div>
         </div>
 
-        {/* Timer Control Buttons */}
-        <div className="flex items-center justify-center gap-2 w-full">
+        {/* Single-Row Timer Controls + Dismiss */}
+        <div className="flex items-center justify-center gap-1.5 w-full">
           <button
             onClick={() => handleAdjustTime(-10)}
             disabled={timeLeft <= 0}
-            className="px-3 sm:px-4 py-2.5 sm:py-3 bg-zinc-950 border border-zinc-800 text-zinc-300 rounded-xl hover:text-white hover:border-zinc-700 transition-colors disabled:opacity-40 text-xs sm:text-sm font-bold font-mono active:scale-95"
+            className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors disabled:opacity-40 text-xs font-bold font-mono active:scale-95"
             title="Subtract 10 Seconds"
           >
             -10s
@@ -274,22 +469,22 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
           <button
             onClick={handleTogglePlayPause}
             disabled={hasFinished}
-            className="flex-1 py-2.5 sm:py-3 px-4 bg-orange-500 text-white rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider hover:bg-orange-600 transition-colors flex items-center justify-center gap-2 disabled:opacity-40 shadow-lg shadow-orange-500/20 active:scale-95"
+            className="flex-1 py-2 px-3 bg-orange-500 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-orange-600 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40 shadow-lg shadow-orange-500/20 active:scale-95"
           >
             {isRunning ? (
               <>
-                <Pause className="w-4 h-4" /> Pause
+                <Pause className="w-3.5 h-3.5" /> Pause
               </>
             ) : (
               <>
-                <Play className="w-4 h-4" /> Resume
+                <Play className="w-3.5 h-3.5" /> Play
               </>
             )}
           </button>
 
           <button
             onClick={() => handleAdjustTime(10)}
-            className="px-3 sm:px-4 py-2.5 sm:py-3 bg-zinc-950 border border-zinc-800 text-zinc-300 rounded-xl hover:text-white hover:border-zinc-700 transition-colors text-xs sm:text-sm font-bold font-mono active:scale-95"
+            className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors text-xs font-bold font-mono active:scale-95"
             title="Add 10 Seconds"
           >
             +10s
@@ -297,76 +492,20 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
 
           <button
             onClick={handleReset}
-            className="p-2.5 sm:p-3 bg-zinc-950 border border-zinc-800 text-zinc-400 rounded-xl hover:text-white hover:border-zinc-700 transition-colors active:scale-95"
+            className="p-2 bg-slate-900/90 border border-slate-700/90 text-slate-300 rounded-xl hover:text-white hover:border-slate-500 transition-colors active:scale-95"
             title="Reset Timer"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            onClick={onClose}
+            className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 hover:bg-slate-700 text-slate-200 hover:text-white text-[11px] font-black uppercase tracking-wider rounded-xl transition-colors active:scale-95"
+            title="Dismiss Timer"
+          >
+            Dismiss
           </button>
         </div>
-
-        {/* Session Time & Sets Remaining Card */}
-        {(sessionRemainingSeconds !== undefined || sessionTotalPlannedSets !== undefined) && (
-          <div className="w-full bg-zinc-950/80 border border-zinc-800/80 rounded-2xl p-3 sm:p-3.5">
-            <div className="grid grid-cols-2 gap-3 items-center">
-              {/* Session Time Remaining */}
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2 sm:p-2.5 bg-orange-500/10 border border-orange-500/20 text-orange-400 rounded-xl flex-shrink-0">
-                  <Hourglass className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <div className="min-w-0 text-left">
-                  <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-zinc-400 block">
-                    Session Left
-                  </span>
-                  <span 
-                    className="text-sm sm:text-base font-black font-mono text-orange-400 truncate block mt-0.5"
-                    title={sessionForecastSeconds !== undefined ? `Forecast Total: ${formatDuration(sessionForecastSeconds)}` : undefined}
-                  >
-                    {formatDuration(sessionRemainingSeconds ?? 0)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Sets Remaining */}
-              <div className="flex items-center gap-3 min-w-0 border-l border-zinc-800 pl-3">
-                <div className="p-2 sm:p-2.5 bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 rounded-xl flex-shrink-0">
-                  <Dumbbell className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <div className="min-w-0 text-left">
-                  <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-zinc-400 block">
-                    Sets Left
-                  </span>
-                  <span className="text-sm sm:text-base font-black font-mono text-white truncate block mt-0.5">
-                    {Math.max(0, (sessionTotalPlannedSets ?? 0) - (sessionCompletedSets ?? 0))}{' '}
-                    {sessionTotalPlannedSets !== undefined && sessionTotalPlannedSets > 0 && (
-                      <span className="text-xs text-zinc-400 font-normal">
-                        ({sessionCompletedSets ?? 0}/{sessionTotalPlannedSets})
-                      </span>
-                    )}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {sessionForecastSeconds !== undefined && sessionForecastSeconds > 0 && (
-              <div className="mt-2.5 pt-2 border-t border-zinc-900/90 flex items-center justify-between text-[11px] font-mono text-zinc-400">
-                <span>Forecast: <span className="text-zinc-300 font-bold">{formatDuration(sessionForecastSeconds)}</span></span>
-                {sessionTotalPlannedSets !== undefined && sessionTotalPlannedSets > 0 && (
-                  <span className="font-semibold text-zinc-300">
-                    {Math.min(100, Math.round(((sessionCompletedSets ?? 0) / sessionTotalPlannedSets) * 100))}% done
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Dismiss Button */}
-        <button
-          onClick={onClose}
-          className="w-full py-2.5 sm:py-3 bg-zinc-950/80 border border-zinc-800 hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs sm:text-sm font-black uppercase tracking-widest rounded-xl transition-colors active:scale-95"
-        >
-          Dismiss Timer
-        </button>
       </div>
     </div>
   );

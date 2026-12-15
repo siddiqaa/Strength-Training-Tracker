@@ -12,11 +12,21 @@ import { WorkoutHistory } from './WorkoutHistory';
 import { IntensityChart } from './IntensityChart';
 import { VolumeChart } from './VolumeChart';
 import { LogManager } from './LogManager';
-import { SessionDurationTracker } from './SessionDurationTracker';
+import { GymClockSync } from './GymClockSync';
 import { PlanRow } from './PlanRow';
 import { generateSampleData as runSampleDataSeed } from '../lib/seedData';
 import { Database, FileJson, Download } from 'lucide-react';
-import { calculateShowDeloadBadge, getLastDeloadPeriod, formatDeloadPeriod, getOrderedExerciseNames, createExerciseOrderItems, parseWorkoutDate, calculateSessionDuration } from '../lib/workoutUtils';
+import {
+  calculateShowDeloadBadge,
+  getLastDeloadPeriod,
+  formatDeloadPeriod,
+  getOrderedExerciseNames,
+  createExerciseOrderItems,
+  parseWorkoutDate,
+  GymClockConfig,
+  loadGymClockConfig,
+  saveGymClockConfig,
+} from '../lib/workoutUtils';
 
 interface DashboardProps {
   onRegisterExport?: (exportFn: () => void) => void;
@@ -28,29 +38,16 @@ export function Dashboard({ onRegisterExport }: DashboardProps) {
   const [intensity, setIntensity] = useState<Intensity>('Heavy');
   const [isGenerating, setIsGenerating] = useState(false);
   const [activeTab, setActiveTab] = useState<'data' | 'progress' | 'editor' | 'logs'>('data');
-  const [enteredRepsByExercise, setEnteredRepsByExercise] = useState<Record<string, (string | number)[]>>({});
+  const [gymClockConfig, setGymClockConfig] = useState<GymClockConfig | null>(() => loadGymClockConfig());
+
+  const handleUpdateGymClock = React.useCallback((nextConfig: GymClockConfig | null) => {
+    setGymClockConfig(nextConfig);
+    saveGymClockConfig(nextConfig);
+  }, []);
 
   const handleIntensityChange = (tier: Intensity) => {
     setIntensity(tier);
-    setEnteredRepsByExercise({});
   };
-
-  const handleRepsChange = React.useCallback((exercise: string, reps: (string | number)[]) => {
-    setEnteredRepsByExercise(prev => {
-      const prevArr = prev[exercise];
-      if (prevArr && prevArr.length === reps.length && prevArr.every((v, i) => v === reps[i])) {
-        return prev;
-      }
-      return {
-        ...prev,
-        [exercise]: reps,
-      };
-    });
-  }, []);
-
-  const sessionStats = React.useMemo(() => {
-    return calculateSessionDuration(userPlan, intensity, enteredRepsByExercise, workouts);
-  }, [userPlan, intensity, enteredRepsByExercise, workouts]);
 
   useEffect(() => {
     if (!auth.currentUser) return;
@@ -314,11 +311,9 @@ export function Dashboard({ onRegisterExport }: DashboardProps) {
             </div>
           </div>
 
-          <SessionDurationTracker
-            userPlan={userPlan}
-            intensity={intensity}
-            enteredRepsByExercise={enteredRepsByExercise}
-            workouts={workouts}
+          <GymClockSync
+            config={gymClockConfig}
+            onChange={handleUpdateGymClock}
           />
 
           <div className="space-y-3">
@@ -357,8 +352,8 @@ export function Dashboard({ onRegisterExport }: DashboardProps) {
                     intensity={intensity} 
                     userPlan={userPlan} 
                     workouts={workouts}
-                    onRepsChange={handleRepsChange}
-                    sessionStats={sessionStats}
+                    gymClockConfig={gymClockConfig}
+                    onUpdateGymClock={handleUpdateGymClock}
                   />
                 );
               });

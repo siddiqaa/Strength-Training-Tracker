@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { calculateShowDeloadBadge, getLastDeloadPeriod, formatDeloadPeriod, getOrderedExerciseNames, createExerciseOrderItems, createExerciseOrderTuples, isSameDay, getLastDayWorkoutForExercise, parseWorkoutDate, isBWTarget, getWorkoutTotalReps, getWorkoutPlotValue, calculate60DayVolumeData, calculateEffectiveWeight, getYouTubeEmbedUrl, normalizeVideoUrl, isGoalAchieved, filterLast60DaysWorkouts, getRepDurationSeconds, calculateSessionDuration, formatDuration, formatClockTime } from './workoutUtils';
+import { calculateShowDeloadBadge, getLastDeloadPeriod, formatDeloadPeriod, getOrderedExerciseNames, createExerciseOrderItems, createExerciseOrderTuples, isSameDay, getLastDayWorkoutForExercise, parseWorkoutDate, isBWTarget, getWorkoutTotalReps, getWorkoutPlotValue, calculate60DayVolumeData, calculateEffectiveWeight, getYouTubeEmbedUrl, normalizeVideoUrl, isGoalAchieved, filterLast60DaysWorkouts, computeGymClockOffsetMs, getGymClockTimestamp, formatWallClockTime, formatOffsetDelta } from './workoutUtils';
 import { Workout, UserPlan, MUSCLE_GROUPS } from '../types';
 
 describe('createExerciseOrderItems', () => {
@@ -922,200 +922,6 @@ describe('filterLast60DaysWorkouts', () => {
   });
 });
 
-describe('Session Duration & Rep Cadence Calculations', () => {
-  it('should use 2 seconds per rep for heavy and 3 seconds per rep for light and medium', () => {
-    expect(getRepDurationSeconds('Heavy')).toBe(2);
-    expect(getRepDurationSeconds('Light')).toBe(3);
-    expect(getRepDurationSeconds('Medium')).toBe(3);
-  });
-
-  const samplePlan: UserPlan = {
-    userId: 'u1',
-    Heavy: {
-      'Bench Press': { weight: 200, sets: 3, reps: '8' },
-    },
-    Light: {
-      'Bench Press': { weight: 120, sets: 2, reps: '15' },
-    },
-    Medium: {
-      'Bench Press': { weight: 150, sets: 3, reps: '12' },
-    },
-    dayMetadata: {
-      Heavy: { restPeriod: 90 },
-      Light: { restPeriod: 90 },
-      Medium: { restPeriod: 90 },
-    }
-  };
-
-  it('should calculate forecast duration for Heavy (2s/rep) with inter-set rest', () => {
-    // 3 sets x 8 reps = 24 reps @ 2s = 48s work
-    // 3 sets has 2 rest intervals of 90s = 180s rest
-    // Total forecast = 48s + 180s = 228s
-    const result = calculateSessionDuration(samplePlan, 'Heavy');
-    expect(result.secondsPerRep).toBe(2);
-    expect(result.totalPlannedSets).toBe(3);
-    expect(result.plannedWorkSeconds).toBe(48);
-    expect(result.plannedRestSeconds).toBe(180);
-    expect(result.forecastSeconds).toBe(228);
-    expect(result.remainingSeconds).toBe(228);
-    expect(result.completedSeconds).toBe(0);
-    expect(result.percentComplete).toBe(0);
-  });
-
-  it('should calculate forecast duration for Light (3s/rep)', () => {
-    // 2 sets x 15 reps = 30 reps @ 3s = 90s work
-    // 2 sets has 1 rest interval of 90s = 90s rest
-    // Total forecast = 90s + 90s = 180s
-    const result = calculateSessionDuration(samplePlan, 'Light');
-    expect(result.secondsPerRep).toBe(3);
-    expect(result.totalPlannedSets).toBe(2);
-    expect(result.plannedWorkSeconds).toBe(90);
-    expect(result.plannedRestSeconds).toBe(90);
-    expect(result.forecastSeconds).toBe(180);
-    expect(result.remainingSeconds).toBe(180);
-  });
-
-  it('should calculate forecast duration for Medium (3s/rep)', () => {
-    // 3 sets x 12 reps = 36 reps @ 3s = 108s work
-    // 3 sets has 2 rest intervals of 90s = 180s rest
-    // Total forecast = 108s + 180s = 288s
-    const result = calculateSessionDuration(samplePlan, 'Medium');
-    expect(result.secondsPerRep).toBe(3);
-    expect(result.totalPlannedSets).toBe(3);
-    expect(result.plannedWorkSeconds).toBe(108);
-    expect(result.plannedRestSeconds).toBe(180);
-    expect(result.forecastSeconds).toBe(288);
-  });
-
-  it('should dynamically update remaining and completed time as data is entered set-by-set', () => {
-    // Heavy Bench: Set 1 (8 reps @ 2s = 16s + 90s rest = 106s)
-    // Set 2 (8 reps @ 2s = 16s + 90s rest = 106s)
-    // Set 3 (8 reps @ 2s = 16s + 0s rest = 16s)
-    // Total forecast = 228s
-    
-    // User enters Set 1 (8 reps)
-    const afterSet1 = calculateSessionDuration(samplePlan, 'Heavy', {
-      'Bench Press': [8]
-    });
-    expect(afterSet1.completedSets).toBe(1);
-    expect(afterSet1.completedWorkSeconds).toBe(16);
-    expect(afterSet1.completedRestSeconds).toBe(0);
-    expect(afterSet1.completedSeconds).toBe(16);
-    expect(afterSet1.remainingWorkSeconds).toBe(32);
-    expect(afterSet1.remainingRestSeconds).toBe(180);
-    expect(afterSet1.remainingSeconds).toBe(212); // 32s work + 180s rest = 212s
-    expect(afterSet1.percentComplete).toBe(33);
-
-    // User enters Set 2 (8 reps)
-    const afterSet2 = calculateSessionDuration(samplePlan, 'Heavy', {
-      'Bench Press': [8, 8]
-    });
-    expect(afterSet2.completedSets).toBe(2);
-    expect(afterSet2.completedWorkSeconds).toBe(32);
-    expect(afterSet2.completedRestSeconds).toBe(90);
-    expect(afterSet2.completedSeconds).toBe(122); // 32s work + 90s rest = 122s
-    expect(afterSet2.remainingWorkSeconds).toBe(16);
-    expect(afterSet2.remainingRestSeconds).toBe(90);
-    expect(afterSet2.remainingSeconds).toBe(106); // 16s work + 90s rest = 106s
-    expect(afterSet2.percentComplete).toBe(67);
-
-    // User enters Set 3 (8 reps) -> Session completed!
-    const afterSet3 = calculateSessionDuration(samplePlan, 'Heavy', {
-      'Bench Press': [8, 8, 8]
-    });
-    expect(afterSet3.completedSets).toBe(3);
-    expect(afterSet3.completedWorkSeconds).toBe(48);
-    expect(afterSet3.completedRestSeconds).toBe(180);
-    expect(afterSet3.completedSeconds).toBe(228);
-    expect(afterSet3.remainingSeconds).toBe(0);
-    expect(afterSet3.percentComplete).toBe(100);
-  });
-
-  it('should correctly handle multi-exercise sessions and additionalRest', () => {
-    const multiPlan: UserPlan = {
-      userId: 'u1',
-      Heavy: {
-        'Squat': { weight: 225, sets: 2, reps: '8' },
-        'Bench Press': { weight: 185, sets: 2, reps: '8' },
-      },
-      Light: {},
-      Medium: {},
-      exerciseOrder: [{ exercise: 'Squat', position: 0 }, { exercise: 'Bench Press', position: 1 }],
-      exerciseMetadata: {
-        'Squat': { additionalRest: 30 } // 90 + 30 = 120s rest
-      },
-      dayMetadata: {
-        Heavy: { restPeriod: 90 }
-      }
-    };
-
-    // Squat: 2 sets x 8 reps @ 2s = 32s work. Rest = 120s
-    // Bench: 2 sets x 8 reps @ 2s = 32s work. Rest = 90s
-    // Sets in session:
-    // Set 1 (Squat): 16s work + 120s rest
-    // Set 2 (Squat): 16s work + 120s rest (transition to Bench)
-    // Set 3 (Bench): 16s work + 90s rest
-    // Set 4 (Bench): 16s work + 0s rest (last set)
-    // Total planned work: 64s
-    // Total planned rest: 120 + 120 + 90 = 330s
-    // Total forecast = 64s + 330s = 394s
-    const result = calculateSessionDuration(multiPlan, 'Heavy');
-    expect(result.totalPlannedSets).toBe(4);
-    expect(result.plannedWorkSeconds).toBe(64);
-    expect(result.plannedRestSeconds).toBe(330);
-    expect(result.forecastSeconds).toBe(394);
-    expect(result.remainingSeconds).toBe(394);
-
-    // Enter Squat sets
-    const afterSquats = calculateSessionDuration(multiPlan, 'Heavy', {
-      'Squat': [8, 8]
-    });
-    expect(afterSquats.completedSets).toBe(2);
-    // Completed: Squat 1 (16s) + Rest 0 (120s) + Squat 2 (16s) = 152s
-    expect(afterSquats.completedSeconds).toBe(152);
-    // Remaining: Rest 1 (120s transition) + Bench 1 (16s) + Rest 2 (90s) + Bench 2 (16s) = 242s
-    expect(afterSquats.remainingSeconds).toBe(242);
-    expect(afterSquats.completedSeconds + afterSquats.remainingSeconds).toBe(394);
-  });
-
-  it('should ignore inactive exercises in userPlan', () => {
-    const planWithInactive: UserPlan = {
-      userId: 'u1',
-      Heavy: {
-        'Squat': { weight: 225, sets: 2, reps: '8' },
-        'Paused Movement': { weight: 100, sets: 3, reps: '10' },
-      },
-      Light: {},
-      Medium: {},
-      exerciseMetadata: {
-        'Paused Movement': { isInactive: true }
-      }
-    };
-
-    const result = calculateSessionDuration(planWithInactive, 'Heavy');
-    // Only Squat is active (2 sets)
-    expect(result.totalPlannedSets).toBe(2);
-  });
-});
-
-describe('formatDuration and formatClockTime', () => {
-  it('should format seconds into readable strings', () => {
-    expect(formatDuration(0)).toBe('0s');
-    expect(formatDuration(45)).toBe('45s');
-    expect(formatDuration(90)).toBe('1m 30s');
-    expect(formatDuration(120)).toBe('2m');
-    expect(formatDuration(3600)).toBe('1h');
-    expect(formatDuration(3665)).toBe('1h 1m 5s');
-  });
-
-  it('should format seconds into digital clock time', () => {
-    expect(formatClockTime(0)).toBe('00:00');
-    expect(formatClockTime(45)).toBe('00:45');
-    expect(formatClockTime(90)).toBe('01:30');
-    expect(formatClockTime(3665)).toBe('1:01:05');
-  });
-});
-
 describe('Progress Chart Y-Scaling calculations', () => {
   it('correctly scales points where largest value is 100 percent', () => {
     const rawWeights = [150, 180, 200];
@@ -1138,4 +944,54 @@ describe('Progress Chart Y-Scaling calculations', () => {
     expect(Math.max(...scaled)).toBe(100.0);
   });
 });
+
+describe('Gym Clock Offset & End Time Calculations', () => {
+  it('computes positive and negative offsets accurately in 12-hour mode', () => {
+    // Phone time: 18:15:20 (6:15:20 PM local)
+    const phoneNow = new Date(2026, 11, 15, 18, 15, 20, 0).getTime();
+
+    // Gym clock is 3m 40s ahead: 6:19:00
+    const aheadOffset = computeGymClockOffsetMs(6, 19, 0, false, phoneNow);
+    expect(aheadOffset).toBe(220_000); // +220s = +3m 40s
+
+    // Expected end time for a 90s rest: 6:19:00 + 90s = 6:20:30
+    const restEndPhoneMs = phoneNow + 90_000;
+    const restEndGymMs = getGymClockTimestamp(restEndPhoneMs, aheadOffset);
+    expect(formatWallClockTime(restEndGymMs, false, true)).toBe('6:20:30');
+
+    // Gym clock is 2m 15s behind: 6:13:05
+    const behindOffset = computeGymClockOffsetMs(6, 13, 5, false, phoneNow);
+    expect(behindOffset).toBe(-135_000);
+    const restEndBehindGymMs = getGymClockTimestamp(restEndPhoneMs, behindOffset);
+    expect(formatWallClockTime(restEndBehindGymMs, false, true)).toBe('6:14:35');
+  });
+
+  it('handles 11:58 -> 12:02 rollover seamlessly in 12-hour mode', () => {
+    const phoneNow = new Date(2026, 11, 15, 23, 58, 0, 0).getTime(); // 11:58:00 PM
+    const offset = computeGymClockOffsetMs(12, 2, 0, false, phoneNow);
+    expect(offset).toBe(240_000); // +4 minutes
+
+    const gymEndMs = getGymClockTimestamp(phoneNow + 90_000, offset);
+    expect(formatWallClockTime(gymEndMs, false, true)).toBe('12:03:30');
+  });
+
+  it('handles midnight rollover and formatting in 24-hour mode', () => {
+    const phoneNow = new Date(2026, 11, 15, 23, 58, 0, 0).getTime();
+    const offset = computeGymClockOffsetMs(0, 2, 30, true, phoneNow);
+    expect(offset).toBe(270_000); // +4m 30s
+
+    const gymEndMs = getGymClockTimestamp(phoneNow + 90_000, offset);
+    expect(formatWallClockTime(gymEndMs, true, true)).toBe('00:04:00');
+    expect(formatWallClockTime(gymEndMs, true, false)).toBe('00:04');
+  });
+
+  it('formats signed offset deltas concisely', () => {
+    expect(formatOffsetDelta(0)).toBe('0s');
+    expect(formatOffsetDelta(45_000)).toBe('+45s');
+    expect(formatOffsetDelta(220_000)).toBe('+3m 40s');
+    expect(formatOffsetDelta(-135_000)).toBe('-2m 15s');
+    expect(formatOffsetDelta(3_720_000)).toBe('+1h 2m');
+  });
+});
+
 

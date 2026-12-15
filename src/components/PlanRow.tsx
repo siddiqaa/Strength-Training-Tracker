@@ -6,7 +6,7 @@ import { SingleExerciseChart } from './ProgressChart';
 import { RestTimerModal } from './RestTimerModal';
 import { FormVideoModal } from './FormVideoModal';
 import { Plus, AlertCircle, Video } from 'lucide-react';
-import { isSameDay, isBWTarget, getWorkoutTotalReps, SessionDurationResult, isGoalAchieved } from '../lib/workoutUtils';
+import { isSameDay, isBWTarget, getWorkoutTotalReps, isGoalAchieved, GymClockConfig } from '../lib/workoutUtils';
 
 interface PlanRowProps {
   exercise: string;
@@ -14,8 +14,8 @@ interface PlanRowProps {
   intensity: Intensity;
   userPlan: UserPlan;
   workouts: Workout[];
-  onRepsChange?: (exercise: string, reps: (string | number)[]) => void;
-  sessionStats?: SessionDurationResult;
+  gymClockConfig?: GymClockConfig | null;
+  onUpdateGymClock?: (config: GymClockConfig | null) => void;
 }
 
 const PlanRowComponent: React.FC<PlanRowProps> = ({ 
@@ -24,13 +24,9 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
   intensity, 
   userPlan, 
   workouts, 
-  onRepsChange, 
-  sessionStats 
+  gymClockConfig,
+  onUpdateGymClock,
 }) => {
-  const onRepsChangeRef = React.useRef(onRepsChange);
-  useEffect(() => {
-    onRepsChangeRef.current = onRepsChange;
-  }, [onRepsChange]);
 
   const isTargetBW = isBWTarget(exercise, intensity, userPlan) || !!target?.isBW;
   const [actualWt, setActualWt] = useState<string | number>(() => {
@@ -117,7 +113,6 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
         }
       }
       setSetsReps(loaded);
-      onRepsChangeRef.current?.(exercise, loaded);
       setRpe(todayWorkout.rpe || 'M');
     } else {
       if (!isTargetBW) {
@@ -127,7 +122,6 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
       }
       const emptySets = Array(numSets).fill('');
       setSetsReps(emptySets);
-      onRepsChangeRef.current?.(exercise, emptySets);
       setRpe('M');
     }
   }, [intensity, todayWorkout, isTargetBW, target?.weight, expectedSets, exercise]);
@@ -343,13 +337,10 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
                   value={val}
                   onChange={e => {
                     const nextVal = e.target.value === '' ? '' : Number(e.target.value);
-                    setSetsReps(prev => {
-                      const next = [...prev];
-                      while (next.length < i) next.push('');
-                      next[i] = nextVal;
-                      onRepsChangeRef.current?.(exercise, next);
-                      return next;
-                    });
+                    const next = [...setsReps];
+                    while (next.length < i) next.push('');
+                    next[i] = nextVal;
+                    setSetsReps(next);
                   }}
                   className="w-12 md:w-14 bg-zinc-950 md:bg-zinc-900 border border-zinc-700 rounded-lg py-2 px-1 text-center text-white font-mono focus:border-orange-500 outline-none text-sm"
                   title={`Set ${setNum} Reps`}
@@ -416,10 +407,8 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
         restSeconds={restSeconds}
         exerciseName={exercise}
         intensity={intensity}
-        sessionRemainingSeconds={sessionStats?.remainingSeconds}
-        sessionTotalPlannedSets={sessionStats?.totalPlannedSets}
-        sessionCompletedSets={sessionStats?.completedSets}
-        sessionForecastSeconds={sessionStats?.forecastSeconds}
+        gymClockConfig={gymClockConfig}
+        onUpdateGymClock={onUpdateGymClock}
       />
 
       {videoUrl && (

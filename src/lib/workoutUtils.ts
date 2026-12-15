@@ -7,4 +7,5 @@
 export * from './workout/dateUtils';
 export * from './workout/planUtils';
 export * from './workout/volumeUtils';
-export * from './workout/durationUtils';
+export * from './workout/gymClockUtils';
+
