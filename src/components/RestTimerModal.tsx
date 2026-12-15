@@ -444,11 +444,11 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
         </div>
 
         {/* Single-Row Timer Controls + Dismiss */}
-        <div className="flex items-center justify-center gap-1.5 sm:gap-2 w-full">
+        <div className="flex items-center justify-center gap-1.5 w-full">
           <button
             onClick={() => handleAdjustTime(-10)}
             disabled={timeLeft <= 0}
-            className="px-2.5 sm:px-3 py-2.5 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors disabled:opacity-40 text-base sm:text-lg font-bold font-mono active:scale-95"
+            className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors disabled:opacity-40 text-xs font-bold font-mono active:scale-95"
             title="Subtract 10 Seconds"
           >
             -10s
@@ -457,22 +457,22 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
           <button
             onClick={handleTogglePlayPause}
             disabled={hasFinished}
-            className="flex-1 py-2.5 px-3 bg-orange-500 text-white rounded-xl text-base sm:text-lg font-black uppercase tracking-wider hover:bg-orange-600 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40 shadow-lg shadow-orange-500/20 active:scale-95"
+            className="flex-1 py-2 px-3 bg-orange-500 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-orange-600 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40 shadow-lg shadow-orange-500/20 active:scale-95"
           >
             {isRunning ? (
               <>
-                <Pause className="w-5 h-5" /> Pause
+                <Pause className="w-3.5 h-3.5" /> Pause
               </>
             ) : (
               <>
-                <Play className="w-5 h-5" /> Play
+                <Play className="w-3.5 h-3.5" /> Play
               </>
             )}
           </button>
 
           <button
             onClick={() => handleAdjustTime(10)}
-            className="px-2.5 sm:px-3 py-2.5 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors text-base sm:text-lg font-bold font-mono active:scale-95"
+            className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors text-xs font-bold font-mono active:scale-95"
             title="Add 10 Seconds"
           >
             +10s
@@ -480,15 +480,15 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
 
           <button
             onClick={handleReset}
-            className="p-2.5 bg-slate-900/90 border border-slate-700/90 text-slate-300 rounded-xl hover:text-white hover:border-slate-500 transition-colors active:scale-95"
+            className="p-2 bg-slate-900/90 border border-slate-700/90 text-slate-300 rounded-xl hover:text-white hover:border-slate-500 transition-colors active:scale-95"
             title="Reset Timer"
           >
-            <RotateCcw className="w-5 h-5" />
+            <RotateCcw className="w-3.5 h-3.5" />
           </button>
 
           <button
             onClick={onClose}
-            className="px-2.5 sm:px-3 py-2.5 bg-slate-900/90 border border-slate-700/90 hover:bg-slate-700 text-slate-200 hover:text-white text-sm sm:text-base font-black uppercase tracking-wider rounded-xl transition-colors active:scale-95"
+            className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 hover:bg-slate-700 text-slate-200 hover:text-white text-[11px] font-black uppercase tracking-wider rounded-xl transition-colors active:scale-95"
             title="Dismiss Timer"
           >
             Dismiss
