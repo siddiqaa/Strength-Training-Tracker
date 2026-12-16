@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Workout, Intensity } from '../types';
-import { getOrderedExerciseNames, isGoalAchieved, isBWTarget, getWorkoutTotalReps, getWorkoutPlotValue, filterLast60DaysWorkouts, isRestPauseWorkout } from '../lib/workoutUtils';
+import { getOrderedExerciseNames, isGoalAchieved, isBWTarget, getWorkoutTotalReps, getWorkoutPlotValue, filterLast60DaysWorkouts } from '../lib/workoutUtils';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Activity, Maximize2, Minimize2 } from 'lucide-react';
 import { useProgressScaleMode, YScaleMode } from './progressChart/useProgressScaleMode';
@@ -49,7 +49,6 @@ const CustomIntensityTooltip = ({ active, payload, hoveredExercise, mouseYRatio,
   const rpe = selectedItem.payload?.[`${exerciseName}_rpe`];
   const ga = selectedItem.payload?.[`${exerciseName}_ga`];
   const isBW = selectedItem.payload?.[`${exerciseName}_isBW`];
-  const isRP = !!selectedItem.payload?.[`${exerciseName}_isRP`];
   const rawValue = selectedItem.payload?.[`${exerciseName}_raw`] ?? plotValue;
   const isPercent = yScaleMode === 'percent' || selectedItem.payload?.[`${exerciseName}_pct`] !== undefined;
 
@@ -62,14 +61,9 @@ const CustomIntensityTooltip = ({ active, payload, hoveredExercise, mouseYRatio,
     <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 shadow-xl z-[1000] flex flex-col gap-0.5 min-w-[130px]">
       <div className="flex items-center justify-between gap-2">
         <div className="text-xs font-bold text-white tracking-tight">{exerciseName}</div>
-        <div className="flex items-center gap-1">
-          {isRP && (
-            <span className="text-[8px] font-black bg-cyan-500/20 text-cyan-300 px-1 rounded uppercase tracking-tighter">RP</span>
-          )}
-          {ga && (
-            <span className="text-[8px] font-black bg-emerald-500/20 text-emerald-500 px-1 rounded uppercase tracking-tighter">GA</span>
-          )}
-        </div>
+        {ga && (
+          <span className="text-[8px] font-black bg-emerald-500/20 text-emerald-500 px-1 rounded uppercase tracking-tighter">GA</span>
+        )}
       </div>
 
       {isPercent ? (
@@ -131,7 +125,6 @@ const SingleIntensityChart: React.FC<{
       entry[`${w.exerciseName}_rpe`] = w.rpe;
       entry[`${w.exerciseName}_ga`] = w.goalAchieved ?? isGoalAchieved(w, userPlan);
       entry[`${w.exerciseName}_isBW`] = isBw;
-      entry[`${w.exerciseName}_isRP`] = isRestPauseWorkout(w);
       entry[`${w.exerciseName}_reps`] = totalReps;
     });
 
@@ -149,7 +142,6 @@ const SingleIntensityChart: React.FC<{
           !k.endsWith('_rpe') && 
           !k.endsWith('_ga') && 
           !k.endsWith('_isBW') && 
-          !k.endsWith('_isRP') && 
           !k.endsWith('_reps') &&
           !k.endsWith('_pct')
         ) {
@@ -207,11 +199,10 @@ const SingleIntensityChart: React.FC<{
 
   const CustomDot = (props: any) => {
     const { cx, cy, payload, dataKey, value } = props;
-    if (value === undefined || value === null || cx === undefined || cy === undefined) return null;
+    if (value === undefined || value === null) return null;
 
     const rpe = payload[`${dataKey}_rpe`];
     const ga = payload[`${dataKey}_ga`];
-    const isRP = !!payload[`${dataKey}_isRP`];
     
     const rpeColors = {
       E: '#22c55e',
@@ -222,23 +213,6 @@ const SingleIntensityChart: React.FC<{
     const rpeColor = rpeColors[rpe as keyof typeof rpeColors] || '#f97316';
     const fill = ga ? rpeColor : '#18181b';
 
-    if (isRP) {
-      return (
-        <rect
-          x={cx - 4}
-          y={cy - 4}
-          width={8}
-          height={8}
-          rx={1}
-          fill={fill}
-          stroke={rpeColor}
-          strokeWidth={2}
-          onMouseEnter={() => setHoveredExercise(dataKey)}
-          style={{ cursor: 'pointer' }}
-        />
-      );
-    }
-
     return (
       <circle 
         cx={cx} 
@@ -246,40 +220,6 @@ const SingleIntensityChart: React.FC<{
         r={4} 
         fill={fill} 
         stroke={rpeColor} 
-        strokeWidth={2}
-        onMouseEnter={() => setHoveredExercise(dataKey)}
-        style={{ cursor: 'pointer' }}
-      />
-    );
-  };
-
-  const CustomActiveDot = (props: any) => {
-    const { cx, cy, payload, dataKey, stroke } = props;
-    if (cx === undefined || cy === undefined) return null;
-    const isRP = !!payload?.[`${dataKey}_isRP`];
-    if (isRP) {
-      return (
-        <rect
-          x={cx - 5}
-          y={cy - 5}
-          width={10}
-          height={10}
-          rx={1}
-          fill="#18181b"
-          stroke={stroke}
-          strokeWidth={2}
-          onMouseEnter={() => setHoveredExercise(dataKey)}
-          style={{ cursor: 'pointer' }}
-        />
-      );
-    }
-    return (
-      <circle
-        cx={cx}
-        cy={cy}
-        r={5}
-        fill="#18181b"
-        stroke={stroke}
         strokeWidth={2}
         onMouseEnter={() => setHoveredExercise(dataKey)}
         style={{ cursor: 'pointer' }}
@@ -432,7 +372,13 @@ const SingleIntensityChart: React.FC<{
                     strokeWidth={2.5}
                     connectNulls
                     dot={<CustomDot />}
-                    activeDot={<CustomActiveDot />}
+                    activeDot={{ 
+                      r: 5, 
+                      stroke: color, 
+                      strokeWidth: 2, 
+                      fill: '#18181b',
+                      onMouseEnter: () => setHoveredExercise(ex)
+                    }}
                     onMouseEnter={() => setHoveredExercise(ex)}
                   />
                 );

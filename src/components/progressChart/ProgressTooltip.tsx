@@ -60,7 +60,6 @@ export const CustomProgressTooltip: React.FC<CustomProgressTooltipProps> = ({
   const rpe = selectedItem.payload?.[`${intensity}_rpe`];
   const ga = selectedItem.payload?.[`${intensity}_ga`];
   const isBW = selectedItem.payload?.[`${intensity}_isBW`];
-  const isRP = !!selectedItem.payload?.[`${intensity}_isRP`];
   const reps = selectedItem.payload?.[`${intensity}_reps`];
   const sets = selectedItem.payload?.[`${intensity}_sets`];
   const rawValue = selectedItem.payload?.[`${intensity}_raw`] ?? plotValue;
@@ -75,14 +74,9 @@ export const CustomProgressTooltip: React.FC<CustomProgressTooltipProps> = ({
     <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 shadow-xl z-[1000] flex flex-col gap-0.5 min-w-[130px]">
       <div className="flex items-center justify-between gap-2">
         <div className="text-xs font-bold text-white tracking-tight">{label} • {intensity}</div>
-        <div className="flex items-center gap-1">
-          {isRP && (
-            <span className="text-[8px] font-black bg-cyan-500/20 text-cyan-300 px-1 rounded uppercase tracking-tighter">RP</span>
-          )}
-          {ga && (
-            <span className="text-[8px] font-black bg-emerald-500/20 text-emerald-500 px-1 rounded uppercase tracking-tighter">GA</span>
-          )}
-        </div>
+        {ga && (
+          <span className="text-[8px] font-black bg-emerald-500/20 text-emerald-500 px-1 rounded uppercase tracking-tighter">GA</span>
+        )}
       </div>
 
       {isPercent ? (

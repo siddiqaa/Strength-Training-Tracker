@@ -56,49 +56,10 @@ export function createExerciseOrderTuples(exercises: string[]): ExerciseOrderIte
   return createExerciseOrderItems(exercises);
 }
 
-export const DEFAULT_REST_PAUSE_SECONDS = 20;
-export const MIN_REST_PAUSE_SECONDS = 15;
-export const MAX_REST_PAUSE_SECONDS = 30;
-
 /**
- * Returns the clamped intra-set Rest-Pause duration in seconds for Light days (15-30s, default 20s).
+ * Calculates if the goal was achieved for a workout entry.
  */
-export function getRestPausePeriod(userPlan?: UserPlan): number {
-  const raw = userPlan?.dayMetadata?.Light?.restPausePeriod;
-  if (typeof raw !== 'number' || Number.isNaN(raw)) {
-    return DEFAULT_REST_PAUSE_SECONDS;
-  }
-  return Math.max(MIN_REST_PAUSE_SECONDS, Math.min(MAX_REST_PAUSE_SECONDS, Math.round(raw)));
-}
-
-/**
- * Checks if a planned exercise target uses Doggcrapp Rest-Pause mode (Light days only).
- */
-export function isRestPausePlanTarget(target?: PlannedSet, intensity?: Intensity): boolean {
-  return intensity === 'Light' && target?.setStyle === 'rest-pause';
-}
-
-/**
- * Checks if a logged workout entry was performed as a Doggcrapp Rest-Pause set.
- * Historical logs without `setStyle` remain straight sets for backward compatibility.
- */
-export function isRestPauseWorkout(workout: Workout): boolean {
-  return workout.setStyle === 'rest-pause';
-}
-
-/**
- * Formats Rest-Pause mini-set reps as "M1+M2+M3" (trimming trailing unentered mini-sets).
- */
-export function formatRestPauseReps(workout: Workout): string {
-  const s1 = Number(workout.set1) || 0;
-  const s2 = Number(workout.set2) || 0;
-  const s3 = Number(workout.set3) || 0;
-  if (s3 > 0) return `${s1}+${s2}+${s3}`;
-  if (s2 > 0) return `${s1}+${s2}`;
-  return `${s1}`;
-}
-
-function findPlanTarget(workout: Workout, userPlan?: UserPlan): PlannedSet | undefined {
+export function isGoalAchieved(workout: Workout, userPlan?: UserPlan): boolean {
   let planTarget: PlannedSet | undefined = userPlan?.[workout.intensity]?.[workout.exerciseName];
   if (!planTarget && userPlan?.[workout.intensity]) {
     const dayPlan = userPlan[workout.intensity];
@@ -109,31 +70,6 @@ function findPlanTarget(workout: Workout, userPlan?: UserPlan): PlannedSet | und
         break;
       }
     }
-  }
-  return planTarget;
-}
-
-/**
- * Calculates if the goal was achieved for a workout entry.
- * For Doggcrapp Rest-Pause sets, goal is achieved when cumulative reps across mini-sets meet or exceed target reps.
- * For straight sets, goal is achieved when every set meets or exceeds target reps.
- */
-export function isGoalAchieved(workout: Workout, userPlan?: UserPlan): boolean {
-  const planTarget = findPlanTarget(workout, userPlan);
-
-  if (isRestPauseWorkout(workout)) {
-    const rawTargetReps =
-      planTarget?.setStyle === 'rest-pause'
-        ? (planTarget.reps ?? workout.targetReps)
-        : (workout.targetReps ?? planTarget?.reps);
-    if (rawTargetReps === undefined || rawTargetReps === null || String(rawTargetReps).trim() === '') {
-      return false;
-    }
-    const targetRepsValue = parseInt(String(rawTargetReps).trim(), 10);
-    if (isNaN(targetRepsValue) || targetRepsValue <= 0) {
-      return false;
-    }
-    return getWorkoutTotalReps(workout) >= targetRepsValue;
   }
 
   const explicitTargetSets = planTarget?.sets && Number(planTarget.sets) > 0

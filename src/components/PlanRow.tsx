@@ -5,16 +5,8 @@ import { UserPlan, Intensity, Workout, OperationType } from '../types';
 import { SingleExerciseChart } from './ProgressChart';
 import { RestTimerModal } from './RestTimerModal';
 import { FormVideoModal } from './FormVideoModal';
-import { Plus, AlertCircle, Video, Timer } from 'lucide-react';
-import {
-  isSameDay,
-  isBWTarget,
-  getWorkoutTotalReps,
-  isGoalAchieved,
-  isRestPausePlanTarget,
-  getRestPausePeriod,
-  GymClockConfig,
-} from '../lib/workoutUtils';
+import { Plus, AlertCircle, Video } from 'lucide-react';
+import { isSameDay, isBWTarget, getWorkoutTotalReps, isGoalAchieved, GymClockConfig } from '../lib/workoutUtils';
 
 interface PlanRowProps {
   exercise: string;
@@ -37,14 +29,11 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
 }) => {
 
   const isTargetBW = isBWTarget(exercise, intensity, userPlan) || !!target?.isBW;
-  const isRestPause = isRestPausePlanTarget(target, intensity);
-  const restPauseSeconds = getRestPausePeriod(userPlan);
-
   const [actualWt, setActualWt] = useState<string | number>(() => {
     if (isTargetBW) return 0;
     return target?.weight !== undefined ? target.weight : '';
   });
-  const expectedSets = isRestPause ? 3 : (target?.sets !== undefined ? Number(target.sets) : 3);
+  const expectedSets = target?.sets !== undefined ? Number(target.sets) : 3;
   const [setsReps, setSetsReps] = useState<(string | number)[]>([]);
   const [rpe, setRpe] = useState<'E' | 'M' | 'H'>('M');
   const [isLogging, setIsLogging] = useState(false);
@@ -58,18 +47,6 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
   const baseRest = userPlan.dayMetadata?.[intensity]?.restPeriod ?? 90;
   const additionalRest = userPlan.exerciseMetadata?.[exercise]?.additionalRest ?? 0;
   const restSeconds = baseRest + additionalRest;
-
-  const [timerConfig, setTimerConfig] = useState<{
-    seconds: number;
-    mode: 'standard' | 'rest-pause';
-    label?: string;
-    nonce: number;
-  }>({ seconds: restSeconds, mode: 'standard', nonce: 0 });
-
-  const openTimer = (seconds: number, mode: 'standard' | 'rest-pause', label?: string) => {
-    setTimerConfig(prev => ({ seconds, mode, label, nonce: prev.nonce + 1 }));
-    setShowTimer(true);
-  };
 
   const todayWorkout = React.useMemo(() => {
     return workouts.find(w => 
@@ -156,7 +133,7 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
       const parsedWeight = isTargetBW ? 0 : (typeof actualWt === 'number' ? actualWt : (actualWt === '' ? 0 : Number(actualWt)));
       const safeWeight = isNaN(parsedWeight) ? 0 : parsedWeight;
 
-      const numSetsToSave = isRestPause ? 3 : Math.max(expectedSets, setsReps.length, 2);
+      const numSetsToSave = Math.max(expectedSets, setsReps.length, 2);
       const workoutData: any = {
         userId: auth.currentUser.uid,
         exerciseName: exercise,
@@ -164,11 +141,10 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
         intensity,
         targetWeight: isTargetBW ? 0 : (target?.weight !== undefined ? Number(target.weight) : safeWeight),
         targetReps: target?.reps !== undefined ? String(target.reps) : '',
-        targetSets: isRestPause ? 3 : (target?.sets !== undefined ? Number(target.sets) : 0),
+        targetSets: target?.sets !== undefined ? Number(target.sets) : 0,
         rpe: rpe || 'M',
         date: serverTimestamp(),
         isBW: isTargetBW,
-        setStyle: isRestPause ? 'rest-pause' : 'straight',
       };
 
       for (let i = 0; i < numSetsToSave; i++) {
@@ -188,21 +164,7 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
       } else {
         await addDoc(collection(db, 'workouts'), workoutData);
       }
-
-      if (isRestPause) {
-        const m1 = Number(setsReps[0]) || 0;
-        const m2 = Number(setsReps[1]) || 0;
-        const m3 = Number(setsReps[2]) || 0;
-        if (m1 > 0 && m2 === 0 && m3 === 0) {
-          openTimer(restPauseSeconds, 'rest-pause', 'RP → M2');
-        } else if (m2 > 0 && m3 === 0) {
-          openTimer(restPauseSeconds, 'rest-pause', 'RP → M3');
-        } else {
-          openTimer(restSeconds, 'standard');
-        }
-      } else {
-        openTimer(restSeconds, 'standard');
-      }
+      setShowTimer(true);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'workouts');
     } finally {
@@ -223,8 +185,7 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
              weight: isTargetBW ? 0 : Number(actualWt),
              sets: expectedSets,
              reps: target.reps,
-             ...(isTargetBW ? { isBW: true } : {}),
-             ...(target?.setStyle ? { setStyle: target.setStyle } : {}),
+             ...(isTargetBW ? { isBW: true } : {})
            }
          }
        };
@@ -235,12 +196,6 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
        handleFirestoreError(error, OperationType.WRITE, path);
      }
   };
-
-  const targetRepsNum = parseInt(String(target?.reps ?? ''), 10) || 0;
-  const rpTotalReps = isRestPause
-    ? [0, 1, 2].reduce((sum, idx) => sum + (Number(setsReps[idx]) || 0), 0)
-    : 0;
-  const rpTargetMet = isRestPause && targetRepsNum > 0 && rpTotalReps >= targetRepsNum;
 
   const isDiff = !isTargetBW && Number(actualWt) !== target.weight;
 
@@ -276,14 +231,6 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
               </span>
             </span>
             {isSingleDay && <span title="One Day a Week Only" className="flex items-center"><AlertCircle className="w-4 h-4 text-amber-500 flex-shrink-0" /></span>}
-            {isRestPause && (
-              <span
-                className="text-[9px] font-black uppercase tracking-wider text-cyan-300 bg-cyan-500/15 border border-cyan-500/35 px-1.5 py-0.5 rounded flex-shrink-0"
-                title={`Doggcrapp Rest-Pause: 3 mini-sets targeting ${target?.reps || '15'} total reps (${restPauseSeconds}s intra-set pause)`}
-              >
-                DC RP
-              </span>
-            )}
             {videoUrl && (
               <button
                 type="button"
@@ -379,67 +326,28 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
         <span className="text-zinc-600 font-black px-1 hidden md:flex items-center">|</span>
         
         <div className="flex items-center gap-1.5 md:gap-2">
-          {isRestPause ? (
-            <div className="flex flex-wrap items-center gap-1">
-              {[0, 1, 2].map((i) => {
-                const setNum = i + 1;
-                const val = setsReps[i] !== undefined && setsReps[i] !== null ? setsReps[i] : '';
-                return (
-                  <React.Fragment key={setNum}>
-                    {i > 0 && <span className="text-cyan-500/70 font-mono text-xs font-black">+</span>}
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder={`M${setNum}`}
-                      value={val}
-                      onChange={e => {
-                        const nextVal = e.target.value === '' ? '' : Number(e.target.value);
-                        const next = [...setsReps];
-                        while (next.length < 3) next.push('');
-                        next[i] = nextVal;
-                        setSetsReps(next);
-                      }}
-                      className="w-11 md:w-12 bg-zinc-950 md:bg-zinc-900 border border-cyan-500/35 rounded-lg py-2 px-1 text-center text-white placeholder:text-zinc-600 font-mono focus:border-cyan-400 outline-none text-sm"
-                      title={`Mini-set ${setNum} Reps`}
-                    />
-                  </React.Fragment>
-                );
-              })}
-              <span
-                className={`ml-0.5 px-1.5 py-1 rounded-md font-mono text-[11px] font-black border whitespace-nowrap ${
-                  rpTargetMet
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                    : 'bg-zinc-900 text-cyan-300 border-zinc-700'
-                }`}
-                title={`Total reps across mini-sets (target: ${target?.reps || '-'})`}
-              >
-                ={rpTotalReps}/{target?.reps || '?'}
-              </span>
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-1.5 md:gap-1">
-              {Array.from({ length: Math.max(expectedSets, setsReps.length, 1) }, (_, i) => {
-                const setNum = i + 1;
-                const val = setsReps[i] !== undefined && setsReps[i] !== null ? setsReps[i] : '';
-                return (
-                  <input
-                    key={setNum}
-                    type="number"
-                    value={val}
-                    onChange={e => {
-                      const nextVal = e.target.value === '' ? '' : Number(e.target.value);
-                      const next = [...setsReps];
-                      while (next.length < i) next.push('');
-                      next[i] = nextVal;
-                      setSetsReps(next);
-                    }}
-                    className="w-12 md:w-14 bg-zinc-950 md:bg-zinc-900 border border-zinc-700 rounded-lg py-2 px-1 text-center text-white font-mono focus:border-orange-500 outline-none text-sm"
-                    title={`Set ${setNum} Reps`}
-                  />
-                );
-              })}
-            </div>
-          )}
+          <div className="flex flex-wrap gap-1.5 md:gap-1">
+            {Array.from({ length: Math.max(expectedSets, setsReps.length, 1) }, (_, i) => {
+              const setNum = i + 1;
+              const val = setsReps[i] !== undefined && setsReps[i] !== null ? setsReps[i] : '';
+              return (
+                <input
+                  key={setNum}
+                  type="number"
+                  value={val}
+                  onChange={e => {
+                    const nextVal = e.target.value === '' ? '' : Number(e.target.value);
+                    const next = [...setsReps];
+                    while (next.length < i) next.push('');
+                    next[i] = nextVal;
+                    setSetsReps(next);
+                  }}
+                  className="w-12 md:w-14 bg-zinc-950 md:bg-zinc-900 border border-zinc-700 rounded-lg py-2 px-1 text-center text-white font-mono focus:border-orange-500 outline-none text-sm"
+                  title={`Set ${setNum} Reps`}
+                />
+              );
+            })}
+          </div>
             
           <div className="flex items-center p-0.5 bg-zinc-950 md:bg-zinc-900 rounded-lg border border-zinc-700 ml-1 md:ml-0">
             {(['E', 'M', 'H'] as const).map(level => (
@@ -475,26 +383,6 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
           <button onClick={handleLog} disabled={isLogging} className="flex-1 bg-white text-black text-[10px] font-black uppercase tracking-widest py-3 md:py-2.5 rounded-xl hover:bg-orange-500 hover:text-white transition-colors flex justify-center items-center gap-1 active:scale-95 disabled:opacity-50">
             {isLogging ? '...' : <><Plus className="w-3 h-3"/> Log</>}
           </button>
-          {isRestPause && (
-            <button
-              type="button"
-              onClick={() => {
-                const m1 = Number(setsReps[0]) || 0;
-                const m2 = Number(setsReps[1]) || 0;
-                const m3 = Number(setsReps[2]) || 0;
-                const label = m1 > 0 && m2 === 0 && m3 === 0
-                  ? 'RP → M2'
-                  : m2 > 0 && m3 === 0
-                    ? 'RP → M3'
-                    : 'Rest-Pause';
-                openTimer(restPauseSeconds, 'rest-pause', label);
-              }}
-              className="flex-1 bg-cyan-500/15 text-cyan-300 text-[10px] font-black uppercase tracking-widest py-3 md:py-1.5 px-2 rounded-xl md:rounded-lg hover:bg-cyan-500 hover:text-zinc-950 transition-colors border border-cyan-500/35 flex justify-center items-center gap-1 active:scale-95 whitespace-nowrap"
-              title={`Start ${restPauseSeconds}s intra-set Rest-Pause countdown`}
-            >
-              <Timer className="w-3 h-3" /> RP {restPauseSeconds}s
-            </button>
-          )}
           {isDiff && (
             <button onClick={handleSaveTarget} className="flex-1 bg-zinc-800 text-blue-400 text-[10px] font-black uppercase tracking-widest py-3 md:py-1.5 rounded-xl md:rounded-lg hover:bg-blue-500 hover:text-white transition-colors border border-zinc-700 hover:border-blue-500 active:scale-95">
               Update Plan
@@ -516,10 +404,7 @@ const PlanRowComponent: React.FC<PlanRowProps> = ({
       <RestTimerModal
         isOpen={showTimer}
         onClose={() => setShowTimer(false)}
-        restSeconds={timerConfig.seconds}
-        timerMode={timerConfig.mode}
-        timerLabel={timerConfig.label}
-        triggerKey={timerConfig.nonce}
+        restSeconds={restSeconds}
         exerciseName={exercise}
         intensity={intensity}
         gymClockConfig={gymClockConfig}

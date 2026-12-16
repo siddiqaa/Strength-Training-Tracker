@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { db, auth, handleFirestoreError } from '../lib/firebase';
 import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
 import { Workout, OperationType } from '../types';
-import { getOrderedExerciseNames, isSameDay, getWorkoutTotalReps, isRestPauseWorkout, formatRestPauseReps } from '../lib/workoutUtils';
+import { getOrderedExerciseNames, isSameDay, getWorkoutTotalReps } from '../lib/workoutUtils';
 import { History, Calendar } from 'lucide-react';
 
 export function WorkoutHistory({ workouts, userPlan }: { workouts: Workout[], userPlan?: any }) {
@@ -205,23 +205,18 @@ function TableCell({ workout, history, threshold }: { workout?: Workout, history
   else if (workout.rpe === 'M') weightColor = 'text-yellow-500';
   else if (workout.rpe === 'H') weightColor = 'text-red-500';
 
-  const isRP = isRestPauseWorkout(workout);
-  const totalReps = getWorkoutTotalReps(workout);
-
   const setsList: (number | string)[] = [];
-  if (!isRP) {
-    for (let i = 1; ; i++) {
-      const val = workout[`set${i}`];
-      if (val !== undefined && val !== null && val !== '') {
-        setsList.push(val);
-      } else {
-        const hasHigher = Object.keys(workout).some(k => {
-          const match = k.match(/^set(\d+)$/);
-          return match && Number(match[1]) > i && workout[k] !== undefined && workout[k] !== null && workout[k] !== '';
-        });
-        if (!hasHigher) break;
-        setsList.push(0);
-      }
+  for (let i = 1; ; i++) {
+    const val = workout[`set${i}`];
+    if (val !== undefined && val !== null && val !== '') {
+      setsList.push(val);
+    } else {
+      const hasHigher = Object.keys(workout).some(k => {
+        const match = k.match(/^set(\d+)$/);
+        return match && Number(match[1]) > i && workout[k] !== undefined && workout[k] !== null && workout[k] !== '';
+      });
+      if (!hasHigher) break;
+      setsList.push(0);
     }
   }
 
@@ -232,19 +227,9 @@ function TableCell({ workout, history, threshold }: { workout?: Workout, history
           {workout.isBW ? 'BW' : workout.weight}
         </span>
         <span className="text-zinc-700 font-black">|</span>
-        {isRP ? (
-          <span className="inline-flex items-center gap-1 text-zinc-300 font-medium" title={`Doggcrapp Rest-Pause: ${formatRestPauseReps(workout)} (${totalReps} total reps)`}>
-            <span>{formatRestPauseReps(workout)}</span>
-            <span className="text-cyan-400 text-[9px] sm:text-[10px] font-bold">({totalReps})</span>
-            <span className="text-[7px] sm:text-[8px] font-black uppercase text-cyan-300 bg-cyan-500/15 border border-cyan-500/30 px-1 rounded leading-tight">
-              RP
-            </span>
-          </span>
-        ) : (
-          <span className="text-zinc-400 font-medium">
-            {setsList.join(' ')}
-          </span>
-        )}
+        <span className="text-zinc-400 font-medium">
+          {setsList.join(' ')}
+        </span>
       </div>
     </div>
   );

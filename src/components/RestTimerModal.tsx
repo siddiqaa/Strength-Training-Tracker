@@ -15,9 +15,6 @@ interface RestTimerModalProps {
   restSeconds: number;
   exerciseName: string;
   intensity: Intensity;
-  timerMode?: 'standard' | 'rest-pause';
-  timerLabel?: string;
-  triggerKey?: number;
   gymClockConfig?: GymClockConfig | null;
   onUpdateGymClock?: (config: GymClockConfig | null) => void;
 }
@@ -28,9 +25,6 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
   restSeconds,
   exerciseName,
   intensity,
-  timerMode = 'standard',
-  timerLabel,
-  triggerKey = 0,
   gymClockConfig,
   onUpdateGymClock,
 }) => {
@@ -90,7 +84,7 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
     }
   };
 
-  // Reset timer state when modal opens or re-triggers
+  // Reset timer state when modal opens
   useEffect(() => {
     if (isOpen) {
       const now = Date.now();
@@ -105,7 +99,7 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
     } else {
       if (timerRef.current) clearInterval(timerRef.current);
     }
-  }, [isOpen, restSeconds, timerMode, triggerKey]);
+  }, [isOpen, restSeconds]);
 
   // Keep live wall clock ticking while modal is open
   useEffect(() => {
@@ -251,12 +245,8 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
     ? getGymClockTimestamp(nowMs, gymClockConfig.offsetMs)
     : nowMs;
 
-  const isRestPauseMode = timerMode === 'rest-pause';
-  const stepSeconds = isRestPauseMode ? 5 : 10;
-
-  const intensityBadgeClass = isRestPauseMode
-    ? 'bg-cyan-500/15 text-cyan-300 border-cyan-400/40'
-    : intensity === 'Heavy'
+  const intensityBadgeClass =
+    intensity === 'Heavy'
       ? 'bg-red-500/10 text-red-500 border-red-500/30'
       : intensity === 'Light'
       ? 'bg-blue-500/10 text-blue-500 border-blue-500/30'
@@ -268,21 +258,11 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
     <div
       className="fixed inset-0 pointer-events-none z-[9999] flex items-end justify-center p-3 sm:pb-5 animate-in fade-in duration-150"
     >
-      <div
-        className={`pointer-events-auto bg-slate-800/95 backdrop-blur-md border ring-1 ring-white/10 rounded-2xl p-3.5 sm:p-4 max-w-lg w-full text-center relative shadow-[0_12px_40px_rgba(0,0,0,0.85)] flex flex-col gap-3 ${
-          isRestPauseMode ? 'border-cyan-400/50' : 'border-orange-500/40'
-        }`}
-      >
+      <div className="pointer-events-auto bg-slate-800/95 backdrop-blur-md border border-orange-500/40 ring-1 ring-white/10 rounded-2xl p-3.5 sm:p-4 max-w-lg w-full text-center relative shadow-[0_12px_40px_rgba(0,0,0,0.85)] flex flex-col gap-3">
         {/* Compact Single-Line Header */}
         <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-700/80">
           <div className="flex items-center gap-2 min-w-0 text-left">
-            <div
-              className={`p-1.5 border rounded-lg flex-shrink-0 ${
-                isRestPauseMode
-                  ? 'bg-cyan-500/15 border-cyan-400/30 text-cyan-300'
-                  : 'bg-orange-500/10 border-orange-500/20 text-orange-400'
-              }`}
-            >
+            <div className="p-1.5 bg-orange-500/10 border border-orange-500/20 text-orange-400 rounded-lg flex-shrink-0">
               <Timer className="w-5 h-5" />
             </div>
             <h3 className="text-lg sm:text-xl font-black text-white truncate" title={exerciseName}>
@@ -290,9 +270,9 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
             </h3>
             <span
               className={`px-2 py-0.5 rounded-full text-sm font-black uppercase border flex-shrink-0 leading-none ${intensityBadgeClass}`}
-              title={isRestPauseMode ? 'Doggcrapp Rest-Pause' : intensity}
+              title={intensity}
             >
-              {isRestPauseMode ? 'DC RP' : intensityShort}
+              {intensityShort}
             </span>
             <span className="text-base font-mono text-slate-300 font-bold flex-shrink-0" title={`Target Rest: ${restSeconds}s`}>
               {restSeconds}s
@@ -332,12 +312,8 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
                   <span className="text-[44px] sm:text-[54px] font-mono font-black text-white tracking-tight leading-none">
                     {formatTime(timeLeft)}
                   </span>
-                  <span
-                    className={`text-[15px] font-black uppercase tracking-widest mt-1.5 leading-none ${
-                      isRunning ? (isRestPauseMode ? 'text-cyan-400' : 'text-orange-400') : 'text-slate-400'
-                    }`}
-                  >
-                    {isRunning ? (isRestPauseMode ? (timerLabel || 'Rest-Pause') : 'Rest') : 'Paused'}
+                  <span className={`text-[15px] font-black uppercase tracking-widest mt-1.5 leading-none ${isRunning ? 'text-orange-400' : 'text-slate-400'}`}>
+                    {isRunning ? 'Rest' : 'Paused'}
                   </span>
                 </>
               )}
@@ -470,22 +446,18 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
         {/* Single-Row Timer Controls + Dismiss */}
         <div className="flex items-center justify-center gap-1.5 w-full">
           <button
-            onClick={() => handleAdjustTime(-stepSeconds)}
+            onClick={() => handleAdjustTime(-10)}
             disabled={timeLeft <= 0}
             className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors disabled:opacity-40 text-xs font-bold font-mono active:scale-95"
-            title={`Subtract ${stepSeconds} Seconds`}
+            title="Subtract 10 Seconds"
           >
-            -{stepSeconds}s
+            -10s
           </button>
 
           <button
             onClick={handleTogglePlayPause}
             disabled={hasFinished}
-            className={`flex-1 py-2 px-3 rounded-xl text-xs font-black uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40 shadow-lg active:scale-95 ${
-              isRestPauseMode
-                ? 'bg-cyan-500 text-slate-950 hover:bg-cyan-400 shadow-cyan-500/20'
-                : 'bg-orange-500 text-white hover:bg-orange-600 shadow-orange-500/20'
-            }`}
+            className="flex-1 py-2 px-3 bg-orange-500 text-white rounded-xl text-xs font-black uppercase tracking-wider hover:bg-orange-600 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40 shadow-lg shadow-orange-500/20 active:scale-95"
           >
             {isRunning ? (
               <>
@@ -499,11 +471,11 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
           </button>
 
           <button
-            onClick={() => handleAdjustTime(stepSeconds)}
+            onClick={() => handleAdjustTime(10)}
             className="px-2.5 py-2 bg-slate-900/90 border border-slate-700/90 text-slate-200 rounded-xl hover:text-white hover:border-slate-500 transition-colors text-xs font-bold font-mono active:scale-95"
-            title={`Add ${stepSeconds} Seconds`}
+            title="Add 10 Seconds"
           >
-            +{stepSeconds}s
+            +10s
           </button>
 
           <button

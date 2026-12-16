@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Workout } from '../types';
-import { getOrderedExerciseNames, isGoalAchieved, isBWTarget, getWorkoutTotalReps, getWorkoutPlotValue, filterLast60DaysWorkouts, isRestPauseWorkout, formatRestPauseReps } from '../lib/workoutUtils';
+import { getOrderedExerciseNames, isGoalAchieved, isBWTarget, getWorkoutTotalReps, getWorkoutPlotValue, filterLast60DaysWorkouts } from '../lib/workoutUtils';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { TrendingUp, Maximize2, Minimize2, ChevronDown, ChevronUp } from 'lucide-react';
 import { CustomProgressTooltip } from './progressChart/ProgressTooltip';
@@ -56,28 +56,25 @@ const SingleExerciseChartComponent: React.FC<{
         });
       }
       const isBw = isBWTarget(w.exerciseName, w.intensity, userPlan, w);
-      const isRP = isRestPauseWorkout(w);
       const totalReps = getWorkoutTotalReps(w);
       const plotVal = getWorkoutPlotValue(w, userPlan);
 
       const setsArr: (number | string)[] = [];
-      if (!isRP) {
-        const planSets = Number(userPlan?.[w.intensity]?.[w.exerciseName]?.sets ?? w.targetSets) || 2;
-        for (let i = 1; ; i++) {
-          const val = w[`set${i}`];
-          if (val !== undefined && val !== null && val !== '') {
-            if (Number(val) > 0 || i <= planSets) {
-              setsArr.push(val);
-            }
-          } else if (i <= planSets) {
-            continue;
-          } else {
-            const hasHigher = Object.keys(w).some(k => {
-              const match = k.match(/^set(\d+)$/);
-              return match && Number(match[1]) > i && w[k] !== undefined && w[k] !== null && w[k] !== '';
-            });
-            if (!hasHigher) break;
+      const planSets = Number(userPlan?.[w.intensity]?.[w.exerciseName]?.sets ?? w.targetSets) || 2;
+      for (let i = 1; ; i++) {
+        const val = w[`set${i}`];
+        if (val !== undefined && val !== null && val !== '') {
+          if (Number(val) > 0 || i <= planSets) {
+            setsArr.push(val);
           }
+        } else if (i <= planSets) {
+          continue;
+        } else {
+          const hasHigher = Object.keys(w).some(k => {
+            const match = k.match(/^set(\d+)$/);
+            return match && Number(match[1]) > i && w[k] !== undefined && w[k] !== null && w[k] !== '';
+          });
+          if (!hasHigher) break;
         }
       }
 
@@ -87,9 +84,8 @@ const SingleExerciseChartComponent: React.FC<{
       entry[`${w.intensity}_rpe`] = w.rpe;
       entry[`${w.intensity}_ga`] = w.goalAchieved ?? isGoalAchieved(w, userPlan);
       entry[`${w.intensity}_isBW`] = isBw;
-      entry[`${w.intensity}_isRP`] = isRP;
       entry[`${w.intensity}_reps`] = totalReps;
-      entry[`${w.intensity}_sets`] = isRP ? formatRestPauseReps(w) : setsArr.join(' / ');
+      entry[`${w.intensity}_sets`] = setsArr.join(' / ');
     });
 
     return Array.from(dataByDate.values()).sort((a, b) => a.timestamp - b.timestamp);
@@ -144,11 +140,10 @@ const SingleExerciseChartComponent: React.FC<{
 
   const CustomDot = (props: any) => {
     const { cx, cy, payload, dataKey, value } = props;
-    if (value === undefined || value === null || cx === undefined || cy === undefined) return null;
+    if (value === undefined || value === null) return null;
 
     const rpe = payload[`${dataKey}_rpe`];
     const ga = payload[`${dataKey}_ga`];
-    const isRP = !!payload[`${dataKey}_isRP`];
     
     const rpeColors = {
       E: '#22c55e',
@@ -159,23 +154,6 @@ const SingleExerciseChartComponent: React.FC<{
     const rpeColor = rpeColors[rpe as keyof typeof rpeColors] || '#f97316';
     const fill = ga ? rpeColor : '#18181b';
 
-    if (isRP) {
-      return (
-        <rect
-          x={cx - 4}
-          y={cy - 4}
-          width={8}
-          height={8}
-          rx={1}
-          fill={fill}
-          stroke={rpeColor}
-          strokeWidth={2}
-          onMouseEnter={() => setHoveredIntensity(dataKey)}
-          style={{ cursor: 'pointer' }}
-        />
-      );
-    }
-
     return (
       <circle 
         cx={cx} 
@@ -183,40 +161,6 @@ const SingleExerciseChartComponent: React.FC<{
         r={4} 
         fill={fill} 
         stroke={rpeColor} 
-        strokeWidth={2}
-        onMouseEnter={() => setHoveredIntensity(dataKey)}
-        style={{ cursor: 'pointer' }}
-      />
-    );
-  };
-
-  const CustomActiveDot = (props: any) => {
-    const { cx, cy, payload, dataKey, stroke } = props;
-    if (cx === undefined || cy === undefined) return null;
-    const isRP = !!payload?.[`${dataKey}_isRP`];
-    if (isRP) {
-      return (
-        <rect
-          x={cx - 5}
-          y={cy - 5}
-          width={10}
-          height={10}
-          rx={1}
-          fill="#18181b"
-          stroke={stroke}
-          strokeWidth={2}
-          onMouseEnter={() => setHoveredIntensity(dataKey)}
-          style={{ cursor: 'pointer' }}
-        />
-      );
-    }
-    return (
-      <circle
-        cx={cx}
-        cy={cy}
-        r={5}
-        fill="#18181b"
-        stroke={stroke}
         strokeWidth={2}
         onMouseEnter={() => setHoveredIntensity(dataKey)}
         style={{ cursor: 'pointer' }}
@@ -405,7 +349,13 @@ const SingleExerciseChartComponent: React.FC<{
                   connectNulls
                   isAnimationActive={false}
                   dot={<CustomDot />}
-                  activeDot={<CustomActiveDot />}
+                  activeDot={{ 
+                    r: 5, 
+                    stroke: '#3b82f6', 
+                    strokeWidth: 2, 
+                    fill: '#18181b',
+                    onMouseEnter: () => setHoveredIntensity('Light')
+                  }}
                   onMouseEnter={() => setHoveredIntensity('Light')}
                 />
               )}

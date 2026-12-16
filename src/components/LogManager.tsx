@@ -4,7 +4,7 @@ import { db, handleFirestoreError } from '../lib/firebase';
 import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { Trash2, Edit2, Check, X, Calendar, Dumbbell, Hash, Target, ChevronUp, ChevronDown } from 'lucide-react';
 import { format } from 'date-fns';
-import { isGoalAchieved, isRestPauseWorkout, formatRestPauseReps, getWorkoutTotalReps } from '../lib/workoutUtils';
+import { isGoalAchieved } from '../lib/workoutUtils';
 
 interface LogManagerProps {
   workouts: Workout[];
@@ -201,14 +201,6 @@ export function LogManager({ workouts, userPlan }: LogManagerProps) {
                         <div className="flex items-center gap-1 sm:gap-2">
                           <Dumbbell className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-blue-500/50 hidden xs:block" />
                           <span className="text-white font-bold text-[10px] sm:text-sm line-clamp-1">{workout.exerciseName}</span>
-                          {isRestPauseWorkout(workout) && (
-                            <span
-                              className="text-[8px] sm:text-[9px] font-black uppercase text-cyan-300 bg-cyan-500/15 border border-cyan-500/35 px-1.5 py-0.5 rounded flex-shrink-0"
-                              title="Doggcrapp Rest-Pause"
-                            >
-                              RP
-                            </span>
-                          )}
                         </div>
                       )}
                     </td>
@@ -216,48 +208,32 @@ export function LogManager({ workouts, userPlan }: LogManagerProps) {
                       {isEditing ? (
                         <div className="flex items-center justify-center gap-1">
                           {(() => {
-                            const isEditRP = editData.setStyle === 'rest-pause';
                             const setKeys: string[] = [];
-                            if (isEditRP) {
-                              setKeys.push('set1', 'set2', 'set3');
-                            } else {
-                              for (let i = 1; ; i++) {
-                                const k = `set${i}`;
-                                if (editData[k] !== undefined && editData[k] !== null) {
-                                  setKeys.push(k);
-                                } else {
-                                  const hasHigher = Object.keys(editData).some(key => {
-                                    const match = key.match(/^set(\d+)$/);
-                                    return match && Number(match[1]) > i && editData[key] !== undefined;
-                                  });
-                                  if (!hasHigher) break;
-                                  setKeys.push(k);
-                                }
+                            for (let i = 1; ; i++) {
+                              const k = `set${i}`;
+                              if (editData[k] !== undefined && editData[k] !== null) {
+                                setKeys.push(k);
+                              } else {
+                                const hasHigher = Object.keys(editData).some(key => {
+                                  const match = key.match(/^set(\d+)$/);
+                                  return match && Number(match[1]) > i && editData[key] !== undefined;
+                                });
+                                if (!hasHigher) break;
+                                setKeys.push(k);
                               }
-                              if (setKeys.length === 0) setKeys.push('set1', 'set2');
                             }
+                            if (setKeys.length === 0) setKeys.push('set1', 'set2');
                             return setKeys.map((key, idx) => (
-                              <React.Fragment key={key}>
-                                {isEditRP && idx > 0 && <span className="text-cyan-500 text-xs font-mono">+</span>}
-                                <input
-                                  type="number"
-                                  value={editData[key] || 0}
-                                  onChange={(e) => setEditData({ ...editData, [key]: Number(e.target.value) })}
-                                  className={`w-10 bg-zinc-900 border rounded px-1 py-1 text-center text-xs text-white ${
-                                    isEditRP ? 'border-cyan-500/40' : 'border-zinc-700'
-                                  }`}
-                                  title={isEditRP ? `Mini-set ${idx + 1}` : `Set ${idx + 1}`}
-                                />
-                              </React.Fragment>
+                              <input
+                                key={key}
+                                type="number"
+                                value={editData[key] || 0}
+                                onChange={(e) => setEditData({ ...editData, [key]: Number(e.target.value) })}
+                                className="w-10 bg-zinc-900 border border-zinc-700 rounded px-1 py-1 text-center text-xs text-white"
+                                title={`Set ${idx + 1}`}
+                              />
                             ));
                           })()}
-                        </div>
-                      ) : isRestPauseWorkout(workout) ? (
-                        <div className="flex items-center justify-center gap-1 text-[10px] sm:text-sm font-mono text-white">
-                          <span>{formatRestPauseReps(workout)}</span>
-                          <span className="text-cyan-400 text-[9px] sm:text-xs font-bold">
-                            ({getWorkoutTotalReps(workout)})
-                          </span>
                         </div>
                       ) : (
                         <div className="flex items-center justify-center gap-1 text-[10px] sm:text-sm font-mono text-white">

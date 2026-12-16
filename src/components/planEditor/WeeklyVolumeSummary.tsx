@@ -7,14 +7,11 @@ interface WeeklyVolumeSummaryProps {
 }
 
 export const WeeklyVolumeSummary: React.FC<WeeklyVolumeSummaryProps> = ({ editedPlan }) => {
-  const getVol = (set: PlannedSet | undefined, exercise: string, intensity: 'Heavy' | 'Light' | 'Medium') => {
+  const getVol = (set: PlannedSet | undefined, exercise: string) => {
     if (!set) return 0;
     const reps = parseInt(set.reps) || 0;
     const equipment = editedPlan.exerciseMetadata?.[exercise]?.equipment;
     const effWeight = calculateEffectiveWeight(set.weight, equipment, set.isBW);
-    if (intensity === 'Light' && set.setStyle === 'rest-pause') {
-      return reps * effWeight;
-    }
     return set.sets * reps * effWeight;
   };
 
@@ -36,14 +33,13 @@ export const WeeklyVolumeSummary: React.FC<WeeklyVolumeSummaryProps> = ({ edited
         };
       }
       
-      const lightTarget = editedPlan.Light[exercise];
       acc[key].heavy += editedPlan.Heavy[exercise]?.sets || 0;
-      acc[key].light += lightTarget ? (lightTarget.setStyle === 'rest-pause' ? 1 : lightTarget.sets) : 0;
+      acc[key].light += editedPlan.Light[exercise]?.sets || 0;
       acc[key].medium += editedPlan.Medium[exercise]?.sets || 0;
 
-      acc[key].heavyVol += getVol(editedPlan.Heavy[exercise], exercise, 'Heavy');
-      acc[key].lightVol += getVol(lightTarget, exercise, 'Light');
-      acc[key].mediumVol += getVol(editedPlan.Medium[exercise], exercise, 'Medium');
+      acc[key].heavyVol += getVol(editedPlan.Heavy[exercise], exercise);
+      acc[key].lightVol += getVol(editedPlan.Light[exercise], exercise);
+      acc[key].mediumVol += getVol(editedPlan.Medium[exercise], exercise);
     }
     return acc;
   }, {} as Record<string, { pushPull: string, muscleGroup: string, heavy: number, light: number, medium: number, heavyVol: number, lightVol: number, mediumVol: number }>);

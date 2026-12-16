@@ -1,15 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { UserPlan, Intensity, PlannedSet, SetStyle, MUSCLE_GROUPS, ExerciseEquipment, EXERCISE_EQUIPMENT_OPTIONS } from '../types';
-import {
-  getOrderedExerciseNames,
-  createExerciseOrderItems,
-  normalizeVideoUrl,
-  calculateEffectiveWeight,
-  DEFAULT_REST_PAUSE_SECONDS,
-  MIN_REST_PAUSE_SECONDS,
-  MAX_REST_PAUSE_SECONDS,
-  getRestPausePeriod,
-} from '../lib/workoutUtils';
+import { UserPlan, Intensity, PlannedSet, MUSCLE_GROUPS, ExerciseEquipment, EXERCISE_EQUIPMENT_OPTIONS } from '../types';
+import { getOrderedExerciseNames, createExerciseOrderItems, normalizeVideoUrl, calculateEffectiveWeight } from '../lib/workoutUtils';
 import { Plus, Trash2, ArrowUp, ArrowDown, Download, MessageSquare, AlertCircle, Save, X, Video, ExternalLink, Archive, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
 import { generatePlanPDF } from './planEditor/planPdfExport';
 import { DeleteExerciseModal } from './planEditor/DeleteExerciseModal';
@@ -92,39 +83,17 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({ userPlan, onSave, onDele
         ...prev[intensity],
         [exercise]: {
           ...prev[intensity][exercise],
-          [field]: field === 'isBW'
-            ? Boolean(value)
-            : field === 'setStyle'
-              ? (value as SetStyle)
-              : field === 'reps'
-                ? (value === '' ? '' : String(parseInt(String(value).trim(), 10) || ''))
-                : Number(value)
+          [field]: field === 'isBW' 
+            ? Boolean(value) 
+            : (field === 'reps' 
+                ? (value === '' ? '' : String(parseInt(String(value).trim(), 10) || '')) 
+                : Number(value))
         }
       }
     }));
   };
 
-  const setLightSetStyle = (exercise: string, style: SetStyle) => {
-    setEditedPlan(prev => {
-      const existing = prev.Light[exercise];
-      if (!existing) return prev;
-      const nextSets = style === 'rest-pause' ? 3 : (existing.sets === 3 ? 2 : existing.sets);
-      return {
-        ...prev,
-        Light: {
-          ...prev.Light,
-          [exercise]: {
-            ...existing,
-            setStyle: style,
-            sets: nextSets,
-            reps: existing.reps || '15',
-          }
-        }
-      };
-    });
-  };
-
-  const updateDayMetadata = (intensity: Intensity, field: 'restPeriod' | 'restPausePeriod', value: string) => {
+  const updateDayMetadata = (intensity: Intensity, field: 'restPeriod', value: string) => {
     setEditedPlan(prev => ({
       ...prev,
       dayMetadata: {
@@ -280,21 +249,14 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({ userPlan, onSave, onDele
         finalPlan.dayMetadata![int]!.restPeriod = 90;
       }
     });
-    finalPlan.dayMetadata.Light = {
-      ...finalPlan.dayMetadata.Light,
-      restPausePeriod: getRestPausePeriod(finalPlan),
-    };
 
-    // Ensure all planned sets have single rep targets and consistent RP sets count
+    // Ensure all planned sets have single rep targets
     (['Heavy', 'Light', 'Medium'] as Intensity[]).forEach(int => {
       if (finalPlan[int]) {
         Object.entries(finalPlan[int]).forEach(([_, target]: [string, PlannedSet]) => {
           if (target && target.reps !== undefined) {
             const parsed = parseInt(String(target.reps).trim(), 10);
             target.reps = String(isNaN(parsed) || parsed <= 0 ? (int === 'Medium' ? 12 : int === 'Light' ? 15 : 8) : parsed);
-          }
-          if (int === 'Light' && target?.setStyle === 'rest-pause') {
-            target.sets = 3;
           }
         });
       }
@@ -439,10 +401,9 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({ userPlan, onSave, onDele
                 {(['Heavy', 'Light', 'Medium'] as Intensity[]).map(intensity => {
                   const isActive = !!editedPlan[intensity][exercise];
                   const target = editedPlan[intensity][exercise];
-                  const isRP = intensity === 'Light' && target?.setStyle === 'rest-pause';
                   return (
                     <div key={intensity} className="bg-zinc-950/50 border border-zinc-800 rounded-xl p-3 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between">
                         <label className="flex items-center gap-2 cursor-pointer text-[10px] font-black text-zinc-400 uppercase tracking-widest">
                           <input 
                             type="checkbox" 
@@ -453,53 +414,20 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({ userPlan, onSave, onDele
                           {intensity} Day
                         </label>
                         {!isActive && <span className="text-[10px] text-zinc-600 font-black uppercase tracking-widest">Disabled</span>}
-                        {isActive && intensity === 'Light' && target && (
-                          <div className="inline-flex rounded-md border border-zinc-800 bg-zinc-900 p-0.5 text-[10px] font-black tracking-wider">
-                            <button
-                              type="button"
-                              onClick={() => setLightSetStyle(exercise, 'straight')}
-                              className={`px-2 py-0.5 rounded transition-colors ${
-                                !isRP ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300'
-                              }`}
-                            >
-                              ST
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setLightSetStyle(exercise, 'rest-pause')}
-                              className={`px-2 py-0.5 rounded transition-colors ${
-                                isRP ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'text-zinc-500 hover:text-cyan-400'
-                              }`}
-                            >
-                              RP
-                            </button>
-                          </div>
-                        )}
                       </div>
                       
                       {isActive && target && (
                         <div className="flex flex-col gap-2">
                           <div className="flex flex-wrap justify-between items-center gap-2">
-                            <div className={`flex gap-1 items-center bg-zinc-900 border rounded-lg p-1 ${isRP ? 'border-cyan-500/40' : 'border-zinc-800'}`}>
-                              {isRP ? (
-                                <span
-                                  className="px-1.5 py-0.5 text-[10px] font-black font-mono text-cyan-300 bg-cyan-500/15 rounded"
-                                  title="Doggcrapp Rest-Pause (3 mini-sets)"
-                                >
-                                  RP
-                                </span>
-                              ) : (
-                                <>
-                                  <input 
-                                    type="number" 
-                                    value={target.sets} 
-                                    onChange={e => updateTarget(exercise, intensity, 'sets', e.target.value)}
-                                    className="w-8 bg-transparent text-center text-xs font-mono text-white focus:outline-none"
-                                    title="Sets"
-                                  />
-                                  <span className="text-zinc-600 font-mono text-[10px]">x</span>
-                                </>
-                              )}
+                            <div className="flex gap-1 items-center bg-zinc-900 border border-zinc-800 rounded-lg p-1">
+                              <input 
+                                type="number" 
+                                value={target.sets} 
+                                onChange={e => updateTarget(exercise, intensity, 'sets', e.target.value)}
+                                className="w-8 bg-transparent text-center text-xs font-mono text-white focus:outline-none"
+                                title="Sets"
+                              />
+                              <span className="text-zinc-600 font-mono text-[10px]">x</span>
                               <input 
                                 type="number" 
                                 min="1"
@@ -507,7 +435,7 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({ userPlan, onSave, onDele
                                 value={target.reps} 
                                 onChange={e => updateTarget(exercise, intensity, 'reps', e.target.value)}
                                 className="w-10 bg-transparent text-center text-xs font-mono text-white focus:outline-none"
-                                title={isRP ? 'Total Target Reps (3 mini-sets)' : 'Reps'}
+                                title="Reps"
                               />
                               <span className="text-zinc-600 font-mono text-[10px]">@</span>
                               {target.isBW ? (
@@ -533,39 +461,17 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({ userPlan, onSave, onDele
                               <span className={target.isBW ? "text-orange-400 font-black" : "text-zinc-500"}>BW</span>
                             </label>
 
-                            <div className="flex items-center gap-1.5">
-                              <div className="flex items-center gap-1 text-[10px] bg-zinc-900 border border-zinc-800 rounded px-2 py-1">
-                                <span className="text-zinc-600">Rest:</span>
-                                <input 
-                                  type="number" 
-                                  value={editedPlan.dayMetadata?.[intensity]?.restPeriod ?? 90}
-                                  onChange={(e) => updateDayMetadata(intensity, 'restPeriod', e.target.value)}
-                                  className="w-8 bg-transparent text-white text-center focus:outline-none"
-                                />
-                                <span className="text-zinc-600">s</span>
-                              </div>
-                              {intensity === 'Light' && (
-                                <div className="flex items-center gap-1 text-[10px] bg-cyan-500/10 border border-cyan-500/30 rounded px-2 py-1" title="Rest-Pause intra-set timer (15-30s)">
-                                  <span className="text-cyan-400 font-bold">RP:</span>
-                                  <input 
-                                    type="number"
-                                    min={MIN_REST_PAUSE_SECONDS}
-                                    max={MAX_REST_PAUSE_SECONDS}
-                                    value={editedPlan.dayMetadata?.Light?.restPausePeriod ?? DEFAULT_REST_PAUSE_SECONDS}
-                                    onChange={(e) => updateDayMetadata('Light', 'restPausePeriod', e.target.value)}
-                                    onBlur={() => updateDayMetadata('Light', 'restPausePeriod', String(getRestPausePeriod(editedPlan)))}
-                                    className="w-7 bg-transparent text-cyan-200 text-center focus:outline-none font-mono"
-                                  />
-                                  <span className="text-cyan-500/80">s</span>
-                                </div>
-                              )}
+                            <div className="flex items-center gap-1 text-[10px] bg-zinc-900 border border-zinc-800 rounded px-2 py-1">
+                              <span className="text-zinc-600">Rest:</span>
+                              <input 
+                                type="number" 
+                                value={editedPlan.dayMetadata?.[intensity]?.restPeriod ?? 90}
+                                onChange={(e) => updateDayMetadata(intensity, 'restPeriod', e.target.value)}
+                                className="w-8 bg-transparent text-white text-center focus:outline-none"
+                              />
+                              <span className="text-zinc-600">s</span>
                             </div>
                           </div>
-                          {isRP && (
-                            <div className="text-[10px] font-mono text-cyan-400/80">
-                              DC Rest-Pause: 3 mini-sets · {target.reps || '15'} total rep target
-                            </div>
-                          )}
                         </div>
                       )}
                     </div>
@@ -613,35 +519,15 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({ userPlan, onSave, onDele
                   <th key={intensity} className="p-4 w-1/5">
                     <div className="flex flex-col gap-2">
                       <span>{intensity} Day</span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <div className="flex items-center gap-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 w-max">
-                          <span className="text-zinc-600">Rest:</span>
-                          <input 
-                            type="number" 
-                            value={editedPlan.dayMetadata?.[intensity]?.restPeriod ?? 90}
-                            onChange={(e) => updateDayMetadata(intensity, 'restPeriod', e.target.value)}
-                            className="w-10 bg-transparent text-white border-none p-0 text-center focus:outline-none"
-                          />
-                          <span className="text-zinc-600">sec</span>
-                        </div>
-                        {intensity === 'Light' && (
-                          <div
-                            className="flex items-center gap-1 text-[10px] bg-cyan-500/10 border border-cyan-500/30 rounded px-2 py-1 w-max"
-                            title="Doggcrapp intra-set Rest-Pause timer (15-30s)"
-                          >
-                            <span className="text-cyan-400 font-black">RP:</span>
-                            <input
-                              type="number"
-                              min={MIN_REST_PAUSE_SECONDS}
-                              max={MAX_REST_PAUSE_SECONDS}
-                              value={editedPlan.dayMetadata?.Light?.restPausePeriod ?? DEFAULT_REST_PAUSE_SECONDS}
-                              onChange={(e) => updateDayMetadata('Light', 'restPausePeriod', e.target.value)}
-                              onBlur={() => updateDayMetadata('Light', 'restPausePeriod', String(getRestPausePeriod(editedPlan)))}
-                              className="w-8 bg-transparent text-cyan-200 border-none p-0 text-center focus:outline-none font-mono"
-                            />
-                            <span className="text-cyan-500/80">s</span>
-                          </div>
-                        )}
+                      <div className="flex items-center gap-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 w-max">
+                        <span className="text-zinc-600">Rest:</span>
+                        <input 
+                          type="number" 
+                          value={editedPlan.dayMetadata?.[intensity]?.restPeriod ?? 90}
+                          onChange={(e) => updateDayMetadata(intensity, 'restPeriod', e.target.value)}
+                          className="w-10 bg-transparent text-white border-none p-0 text-center focus:outline-none"
+                        />
+                        <span className="text-zinc-600">sec</span>
                       </div>
                     </div>
                   </th>
@@ -709,73 +595,35 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({ userPlan, onSave, onDele
                     {(['Heavy', 'Light', 'Medium'] as Intensity[]).map(intensity => {
                       const isActive = !!editedPlan[intensity][exercise];
                       const target = editedPlan[intensity][exercise];
-                      const isRP = intensity === 'Light' && target?.setStyle === 'rest-pause';
                       
                       return (
                         <td key={intensity} className="p-4 align-top">
-                          <div className="flex items-center justify-between gap-2 mb-3">
-                            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-zinc-400 hover:text-zinc-200 transition-colors w-fit">
-                              <input 
-                                type="checkbox" 
-                                checked={isActive} 
-                                onChange={() => toggleExercise(exercise, intensity)}
-                                className="w-4 h-4 rounded border-zinc-700 bg-zinc-800 text-blue-500 focus:ring-blue-500 focus:ring-offset-zinc-900"
-                              />
-                              {isActive ? 'ENABLED' : 'DISABLED'}
-                            </label>
-                            {intensity === 'Light' && isActive && target && (
-                              <div className="inline-flex rounded-md border border-zinc-800 bg-zinc-950 p-0.5 text-[10px] font-black tracking-wider">
-                                <button
-                                  type="button"
-                                  onClick={() => setLightSetStyle(exercise, 'straight')}
-                                  className={`px-1.5 py-0.5 rounded transition-colors ${
-                                    !isRP ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300'
-                                  }`}
-                                  title="Straight Sets"
-                                >
-                                  ST
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setLightSetStyle(exercise, 'rest-pause')}
-                                  className={`px-1.5 py-0.5 rounded transition-colors ${
-                                    isRP ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'text-zinc-500 hover:text-cyan-400'
-                                  }`}
-                                  title="Doggcrapp Rest-Pause (3 mini-sets, total rep target)"
-                                >
-                                  RP
-                                </button>
-                              </div>
-                            )}
-                          </div>
+                          <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-zinc-400 mb-3 hover:text-zinc-200 transition-colors w-fit">
+                            <input 
+                              type="checkbox" 
+                              checked={isActive} 
+                              onChange={() => toggleExercise(exercise, intensity)}
+                              className="w-4 h-4 rounded border-zinc-700 bg-zinc-800 text-blue-500 focus:ring-blue-500 focus:ring-offset-zinc-900"
+                            />
+                            {isActive ? 'ENABLED' : 'DISABLED'}
+                          </label>
                           
                           {isActive && target && (
                             <div className="flex flex-col gap-1.5">
-                              <div className={`flex gap-1.5 items-center bg-zinc-950 border rounded-lg p-1.5 w-max ${isRP ? 'border-cyan-500/40' : 'border-zinc-800'}`}>
-                                {isRP ? (
-                                  <span
-                                    className="px-2 py-1 text-xs font-black font-mono text-cyan-300 bg-cyan-500/15 rounded"
-                                    title="Doggcrapp Rest-Pause (3 mini-sets)"
-                                  >
-                                    RP
-                                  </span>
-                                ) : (
-                                  <>
-                                    <input 
-                                      type="number" 
-                                      title="Sets"
-                                      value={target.sets} 
-                                      onChange={e => updateTarget(exercise, intensity, 'sets', e.target.value)}
-                                      className="w-10 bg-transparent border-none p-1 text-center text-sm font-mono text-white focus:outline-none focus:bg-zinc-800 rounded"
-                                    />
-                                    <span className="text-zinc-600 font-mono text-xs">x</span>
-                                  </>
-                                )}
+                              <div className="flex gap-1.5 items-center bg-zinc-950 border border-zinc-800 rounded-lg p-1.5 w-max">
+                                <input 
+                                  type="number" 
+                                  title="Sets"
+                                  value={target.sets} 
+                                  onChange={e => updateTarget(exercise, intensity, 'sets', e.target.value)}
+                                  className="w-10 bg-transparent border-none p-1 text-center text-sm font-mono text-white focus:outline-none focus:bg-zinc-800 rounded"
+                                />
+                                <span className="text-zinc-600 font-mono text-xs">x</span>
                                 <input 
                                   type="number" 
                                   min="1"
                                   step="1"
-                                  title={isRP ? 'Total Target Reps (across 3 mini-sets)' : 'Reps'}
+                                  title="Reps"
                                   value={target.reps} 
                                   onChange={e => updateTarget(exercise, intensity, 'reps', e.target.value)}
                                   className="w-12 bg-transparent border-none p-1 text-center text-sm font-mono text-white focus:outline-none focus:bg-zinc-800 rounded"
@@ -793,11 +641,6 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({ userPlan, onSave, onDele
                                   />
                                 )}
                               </div>
-                              {isRP && (
-                                <span className="text-[10px] font-mono text-cyan-400/80">
-                                  3 mini-sets · tot reps
-                                </span>
-                              )}
                               <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold text-zinc-400 hover:text-zinc-200 select-none w-fit">
                                 <input 
                                   type="checkbox" 
